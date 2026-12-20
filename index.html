@@ -13,24 +13,12 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Nastaliq+Urdu:wght@400;600;700&display=swap" rel="stylesheet" />
-  <script>
-    window.tailwind = window.tailwind || {};
-    window.tailwind.config = {
-      theme: {
-        extend: {
-          fontFamily: {
-            sans: ['Inter', 'sans-serif'],
-            urdu: ['Noto Nastaliq Urdu', 'serif'],
-          }
-        }
-      }
-    };
-  </script>
   <style>
     .no-scrollbar::-webkit-scrollbar { display: none; }
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
     * { -webkit-tap-highlight-color: transparent; }
     body { font-family: 'Inter', sans-serif; background-color: #F8FAFC; }
+    .font-urdu { font-family: 'Noto Nastaliq Urdu', serif; }
   </style>
 </head>
 <body class="text-slate-900 antialiased">
@@ -51,6 +39,7 @@
       <p id="authStatus" class="text-[11px] text-purple-100/90 mt-1.5">Pi Network authentication initialized.</p>
     </header>
 
+    <div id="errBanner" class="hidden mx-4 mt-3 rounded-xl bg-rose-50 border border-rose-300 p-3 text-xs text-rose-900 font-mono"></div>
     <main id="viewContainer" class="flex-1 p-4 space-y-4"></main>
 
     <nav class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md bg-white border-t border-slate-200 grid grid-cols-4 z-30">
@@ -68,6 +57,21 @@
       </button>
     </nav>
   </div>
+
+  <script>
+    function showErr(msg) {
+      const el = document.getElementById('errBanner');
+      if (!el) return;
+      el.textContent = 'Error: ' + String(msg || 'Unknown');
+      el.classList.remove('hidden');
+    }
+    window.addEventListener('error', function (e) {
+      showErr((e && e.message) || 'Script error');
+    });
+    window.addEventListener('unhandledrejection', function (e) {
+      showErr((e && e.reason && e.reason.message) || e.reason || 'Promise error');
+    });
+  </script>
 
   <script>
     const PI_APP_STUDIO_LOGIN_URL = 'https://backend.appstudio-u7cm9zhmha0ruwv8.piappengine.com/pi/auth/v1/login';
@@ -120,20 +124,12 @@
       try { localStorage.setItem(STORE_STORAGE_KEY, JSON.stringify(state)); } catch (_) {}
     }
 
-    let piSession = { sessionToken: null, user: null, status: 'idle', error: null };
     let state = loadState();
     let activeTab = 'catalog';
     let searchQuery = '';
     let selectedCategory = 'All';
     let readingBookId = null;
     let editingBookId = null;
-
-    window.addEventListener('error', function (ev) {
-      const c = document.getElementById('viewContainer');
-      if (c && !c.innerHTML.trim()) {
-        c.innerHTML = '<div class="rounded-xl bg-rose-50 border border-rose-200 p-3 text-xs text-rose-800">Script error: ' + esc(ev.message || 'Unknown') + '</div>';
-      }
-    });
 
     function onIncompletePaymentFound(payment) {
       return payment;
@@ -168,12 +164,10 @@
         window.Pi.init({ version: '2.0', sandbox: false });
         const authResult = await window.Pi.authenticate(['username', 'payments'], onIncompletePaymentFound);
         const session = await exchangeAccessTokenWithAppStudio(authResult.accessToken);
-        piSession = { ...session, status: 'authenticated', error: null };
-        try { sessionStorage.setItem(PI_AUTH_STORAGE_KEY, JSON.stringify(piSession)); } catch (_) {}
+        try { sessionStorage.setItem(PI_AUTH_STORAGE_KEY, JSON.stringify(session)); } catch (_) {}
         authBtn.textContent = '@' + (session.user.username || 'PiUser');
         authStatus.textContent = 'Signed in as @' + (session.user.username || session.user.uid);
       } catch (err) {
-        piSession.status = 'error';
         authBtn.textContent = 'Retry Pi';
         const reason = err && err.message ? err.message : 'Auth pending';
         authStatus.textContent = 'Auth pending: ' + reason;
@@ -181,7 +175,6 @@
     }
 
     function render() {
-      const container = document.getElementById('viewContainer');
       try {
         document.getElementById('cartCount').textContent = state.cart.length;
         document.querySelectorAll('.nav-btn').forEach(btn => {
@@ -189,14 +182,13 @@
           btn.className = 'nav-btn py-2.5 text-xs font-semibold flex flex-col items-center gap-0.5 ' + (isActive ? 'text-purple-900 bg-purple-50' : 'text-slate-500');
         });
 
+        const container = document.getElementById('viewContainer');
         if (activeTab === 'catalog') renderCatalog(container);
         if (activeTab === 'cart') renderCart(container);
         if (activeTab === 'library') renderLibrary(container);
         if (activeTab === 'admin') renderAdmin(container);
       } catch (err) {
-        if (container) {
-          container.innerHTML = '<div class="rounded-xl bg-rose-50 border border-rose-300 p-3 text-xs text-rose-900 font-mono">Render Error: ' + esc(err && err.message ? err.message : err) + '</div>';
-        }
+        showErr(err && err.message ? err.message : err);
       }
     }
 
@@ -209,39 +201,37 @@
         return matchCat && matchQ;
       });
 
-      container.innerHTML = `
-        <input id="searchInput" value="${esc(searchQuery)}" placeholder="Search English or Urdu e-books..." class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-purple-700" />
-        <div class="flex gap-2 overflow-x-auto no-scrollbar pb-1">
-          ${categories.map(c => `<button data-cat="${esc(c)}" type="button" class="cat-btn px-3 py-1 rounded-full text-xs font-semibold whitespace-nowrap ${c === selectedCategory ? 'bg-purple-900 text-amber-300' : 'bg-white border border-slate-200 text-slate-700'}">${esc(c)}</button>`).join('')}
-        </div>
-        <div class="space-y-3">
-          ${filtered.map(b => {
+      container.innerHTML =
+        '<input id="searchInput" value="' + esc(searchQuery) + '" placeholder="Search English or Urdu e-books..." class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-purple-700" />' +
+        '<div class="flex gap-2 overflow-x-auto no-scrollbar pb-1">' +
+          categories.map(c => '<button data-cat="' + esc(c) + '" type="button" class="cat-btn px-3 py-1 rounded-full text-xs font-semibold whitespace-nowrap ' + (c === selectedCategory ? 'bg-purple-900 text-amber-300' : 'bg-white border border-slate-200 text-slate-700') + '">' + esc(c) + '</button>').join('') +
+        '</div>' +
+        '<div class="space-y-3">' +
+          filtered.map(b => {
             const owned = state.ownedIds.includes(b.id);
             const hasPdf = Boolean(sanitizeUrl(b.pdfUrl));
-            return `
-              <div class="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm">
-                <div class="flex items-start justify-between gap-2">
-                  <div>
-                    <div class="flex items-center gap-1.5 flex-wrap">
-                      <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-purple-50 text-purple-900">${esc(b.lang)} • ${esc(b.category)}</span>
-                      ${hasPdf ? '<span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200">PDF Ready</span>' : ''}
-                    </div>
-                    <h2 class="text-sm font-bold text-slate-900 mt-1.5 ${b.lang === 'Urdu' ? 'font-urdu text-base' : ''}">${esc(b.title)}</h2>
-                  </div>
-                  <span class="text-sm font-extrabold text-amber-600">${esc(b.pricePi)} π</span>
-                </div>
-                <p class="text-xs text-slate-600 mt-2">${esc(b.excerpt)}</p>
-                <div class="mt-3 flex gap-2">
-                  ${owned
-                    ? `<button data-read="${esc(b.id)}" type="button" class="read-btn flex-1 rounded-xl bg-purple-900 text-white py-2 text-xs font-bold">Open in Reader</button>`
-                    : `<button data-add="${esc(b.id)}" type="button" class="add-btn flex-1 rounded-xl bg-amber-400 text-purple-950 py-2 text-xs font-bold">Add to Cart</button>`
-                  }
-                </div>
-              </div>
-            `;
-          }).join('')}
-        </div>
-      `;
+            return (
+              '<div class="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm">' +
+                '<div class="flex items-start justify-between gap-2">' +
+                  '<div>' +
+                    '<div class="flex items-center gap-1.5 flex-wrap">' +
+                      '<span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-purple-50 text-purple-900">' + esc(b.lang) + ' • ' + esc(b.category) + '</span>' +
+                      (hasPdf ? '<span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200">PDF Ready</span>' : '') +
+                    '</div>' +
+                    '<h2 class="text-sm font-bold text-slate-900 mt-1.5 ' + (b.lang === 'Urdu' ? 'font-urdu text-base' : '') + '">' + esc(b.title) + '</h2>' +
+                  '</div>' +
+                  '<span class="text-sm font-extrabold text-amber-600">' + esc(b.pricePi) + ' π</span>' +
+                '</div>' +
+                '<p class="text-xs text-slate-600 mt-2">' + esc(b.excerpt) + '</p>' +
+                '<div class="mt-3 flex gap-2">' +
+                  (owned
+                    ? '<button data-read="' + esc(b.id) + '" type="button" class="read-btn flex-1 rounded-xl bg-purple-900 text-white py-2 text-xs font-bold">Open in Reader</button>'
+                    : '<button data-add="' + esc(b.id) + '" type="button" class="add-btn flex-1 rounded-xl bg-amber-400 text-purple-950 py-2 text-xs font-bold">Add to Cart</button>') +
+                '</div>' +
+              '</div>'
+            );
+          }).join('') +
+        '</div>';
 
       document.getElementById('searchInput').oninput = e => { searchQuery = e.target.value; render(); };
       container.querySelectorAll('.cat-btn').forEach(btn => btn.onclick = () => { selectedCategory = btn.dataset.cat; render(); });
@@ -257,24 +247,20 @@
     function renderCart(container) {
       const items = state.books.filter(b => state.cart.includes(b.id));
       const total = items.reduce((sum, b) => sum + Number(b.pricePi || 0), 0);
-      container.innerHTML = `
-        <h2 class="text-base font-extrabold text-purple-950">Your Cart</h2>
-        ${items.length === 0 ? '<p class="text-sm text-slate-500">Cart is empty.</p>' : items.map(b => `
-          <div class="flex items-center justify-between rounded-xl bg-white border border-slate-200 p-3">
-            <div>
-              <p class="text-sm font-bold">${esc(b.title)}</p>
-              <p class="text-xs text-amber-600 font-semibold">${esc(b.pricePi)} π</p>
-            </div>
-            <button data-rm="${esc(b.id)}" type="button" class="rm-btn text-xs font-bold text-rose-600">Remove</button>
-          </div>
-        `).join('')}
-        ${items.length > 0 ? `
-          <div class="rounded-2xl bg-purple-950 text-white p-4 space-y-3">
-            <div class="flex justify-between text-sm font-bold"><span>Total</span><span class="text-amber-400">${total.toFixed(2)} π</span></div>
-            <button id="checkoutBtn" type="button" class="w-full rounded-xl bg-amber-400 text-purple-950 py-2.5 text-xs font-extrabold">Unlock to Library (Demo / Pi Ready)</button>
-          </div>
-        ` : ''}
-      `;
+      container.innerHTML =
+        '<h2 class="text-base font-extrabold text-purple-950">Your Cart</h2>' +
+        (items.length === 0 ? '<p class="text-sm text-slate-500">Cart is empty.</p>' : items.map(b =>
+          '<div class="flex items-center justify-between rounded-xl bg-white border border-slate-200 p-3">' +
+            '<div><p class="text-sm font-bold">' + esc(b.title) + '</p><p class="text-xs text-amber-600 font-semibold">' + esc(b.pricePi) + ' π</p></div>' +
+            '<button data-rm="' + esc(b.id) + '" type="button" class="rm-btn text-xs font-bold text-rose-600">Remove</button>' +
+          '</div>'
+        ).join('')) +
+        (items.length > 0 ?
+          '<div class="rounded-2xl bg-purple-950 text-white p-4 space-y-3">' +
+            '<div class="flex justify-between text-sm font-bold"><span>Total</span><span class="text-amber-400">' + total.toFixed(2) + ' π</span></div>' +
+            '<button id="checkoutBtn" type="button" class="w-full rounded-xl bg-amber-400 text-purple-950 py-2.5 text-xs font-extrabold">Unlock to Library (Demo / Pi Ready)</button>' +
+          '</div>' : '');
+
       container.querySelectorAll('.rm-btn').forEach(btn => btn.onclick = () => {
         state.cart = state.cart.filter(id => id !== btn.dataset.rm);
         saveState(); render();
@@ -292,63 +278,55 @@
       const owned = state.books.filter(b => state.ownedIds.includes(b.id));
       const activeBook = owned.find(b => b.id === readingBookId) || owned[0];
       const safePdf = activeBook ? sanitizeUrl(activeBook.pdfUrl) : '';
-      container.innerHTML = `
-        <h2 class="text-base font-extrabold text-purple-950">My Library</h2>
-        <div class="flex gap-2 overflow-x-auto no-scrollbar">
-          ${owned.map(b => `<button data-open="${esc(b.id)}" type="button" class="open-btn px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap ${activeBook && activeBook.id === b.id ? 'bg-purple-900 text-amber-300' : 'bg-white border border-slate-200'}">${esc(b.title)}</button>`).join('')}
-        </div>
-        ${activeBook ? `
-          <article class="rounded-2xl bg-white border border-slate-200 p-4 space-y-3">
-            <p class="text-xs font-bold text-purple-800">Reader • ${esc(activeBook.lang)}</p>
-            <h3 class="text-base font-extrabold">${esc(activeBook.title)}</h3>
-            <p class="text-sm leading-relaxed text-slate-700 ${activeBook.lang === 'Urdu' ? 'font-urdu text-lg leading-loose' : ''}">${esc(activeBook.excerpt)}</p>
-            ${safePdf ? `
-              <div class="space-y-2 pt-2 border-t border-slate-100">
-                <a href="${safePdf}" target="_blank" rel="noopener noreferrer" class="block w-full text-center rounded-xl bg-amber-400 text-purple-950 py-2 text-xs font-extrabold">Open / Download PDF</a>
-                <iframe src="${safePdf}" class="w-full h-96 rounded-xl border border-slate-200 bg-slate-100" title="${esc(activeBook.title)} PDF"></iframe>
-              </div>
-            ` : '<p class="text-xs text-slate-400">No PDF link attached to this book yet.</p>'}
-          </article>
-        ` : '<p class="text-sm text-slate-500">No books in library yet.</p>'}
-      `;
+      container.innerHTML =
+        '<h2 class="text-base font-extrabold text-purple-950">My Library</h2>' +
+        '<div class="flex gap-2 overflow-x-auto no-scrollbar">' +
+          owned.map(b => '<button data-open="' + esc(b.id) + '" type="button" class="open-btn px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap ' + (activeBook && activeBook.id === b.id ? 'bg-purple-900 text-amber-300' : 'bg-white border border-slate-200') + '">' + esc(b.title) + '</button>').join('') +
+        '</div>' +
+        (activeBook ?
+          '<article class="rounded-2xl bg-white border border-slate-200 p-4 space-y-3">' +
+            '<p class="text-xs font-bold text-purple-800">Reader • ' + esc(activeBook.lang) + '</p>' +
+            '<h3 class="text-base font-extrabold">' + esc(activeBook.title) + '</h3>' +
+            '<p class="text-sm leading-relaxed text-slate-700 ' + (activeBook.lang === 'Urdu' ? 'font-urdu text-lg leading-loose' : '') + '">' + esc(activeBook.excerpt) + '</p>' +
+            (safePdf ?
+              '<div class="space-y-2 pt-2 border-t border-slate-100">' +
+                '<a href="' + safePdf + '" target="_blank" rel="noopener noreferrer" class="block w-full text-center rounded-xl bg-amber-400 text-purple-950 py-2 text-xs font-extrabold">Open / Download PDF</a>' +
+                '<iframe src="' + safePdf + '" class="w-full h-96 rounded-xl border border-slate-200 bg-slate-100" title="' + esc(activeBook.title) + ' PDF"></iframe>' +
+              '</div>' : '<p class="text-xs text-slate-400">No PDF link attached to this book yet.</p>') +
+          '</article>' : '<p class="text-sm text-slate-500">No books in library yet.</p>');
+
       container.querySelectorAll('.open-btn').forEach(btn => btn.onclick = () => { readingBookId = btn.dataset.open; render(); });
     }
 
     function renderAdmin(container) {
-      const bookToEdit = editingBookId
-        ? state.books.find(b => b.id === editingBookId)
-        : null;
-
-      container.innerHTML = `
-        <h2 class="text-base font-extrabold text-purple-950">${bookToEdit ? 'Admin — Edit E-Book' : 'Admin — Add E-Book'}</h2>
-        <form id="addBookForm" class="rounded-2xl bg-white border border-slate-200 p-4 space-y-3">
-          <input name="title" required value="${esc(bookToEdit ? bookToEdit.title : '')}" placeholder="Book Title" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
-          <div class="grid grid-cols-2 gap-2">
-            <select name="lang" class="rounded-xl border border-slate-300 px-3 py-2 text-sm">
-              <option value="English" ${bookToEdit && bookToEdit.lang === 'English' ? 'selected' : ''}>English</option>
-              <option value="Urdu" ${bookToEdit && bookToEdit.lang === 'Urdu' ? 'selected' : ''}>Urdu</option>
-            </select>
-            <input name="category" required value="${esc(bookToEdit ? bookToEdit.category : 'General')}" placeholder="Category" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
-          </div>
-          <input name="pricePi" type="number" step="0.1" min="0" required value="${esc(bookToEdit ? bookToEdit.pricePi : '2.0')}" placeholder="Price in Pi" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
-          <input name="pdfUrl" type="url" value="${esc(bookToEdit ? (bookToEdit.pdfUrl || '') : '')}" placeholder="https://... PDF Link (optional)" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
-          <textarea name="excerpt" required rows="3" placeholder="Short description or chapter preview..." class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">${esc(bookToEdit ? bookToEdit.excerpt : '')}</textarea>
-          <div class="flex gap-2">
-            <button type="submit" class="flex-1 rounded-xl bg-purple-900 text-amber-300 py-2.5 text-xs font-extrabold">
-              ${bookToEdit ? 'Save Changes' : 'Publish to Catalog'}
-            </button>
-            ${bookToEdit ? '<button type="button" id="cancelEditBtn" class="px-4 rounded-xl bg-slate-100 text-slate-700 py-2.5 text-xs font-bold">Cancel</button>' : ''}
-          </div>
-        </form>
-
-        <div class="rounded-2xl bg-white border border-slate-200 p-4 space-y-2 mt-4">
-          <h3 class="text-sm font-extrabold text-purple-950">Manage Books</h3>
-          ${state.books.map(b => `
-            <div class="flex items-center justify-between gap-2 py-2 border-b border-slate-100 last:border-0">
-              <div class="text-xs min-w-0">
-                <p class="font-bold text-slate-900 truncate">${esc(b.title)}</p>
-                <p class="text-slate-500">${esc(b.lang)} • ${esc(b.category)} • ${esc(b.pricePi)} π</p>
-              </div>
-              <div class="flex gap-1.5 shrink-0">
-                <button data-edit="${esc(b.id)}" type="button" class="edit-btn px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 text-xs font-bold">Edit</button>
-                <button data-del="${esc(b.id)}" type="button" class="del-btn px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 border border-rose-20
+      const bookToEdit = editingBookId ? state.books.find(b => b.id === editingBookId) : null;
+      container.innerHTML =
+        '<h2 class="text-base font-extrabold text-purple-950">' + (bookToEdit ? 'Admin — Edit E-Book' : 'Admin — Add E-Book') + '</h2>' +
+        '<form id="addBookForm" class="rounded-2xl bg-white border border-slate-200 p-4 space-y-3">' +
+          '<input name="title" required value="' + esc(bookToEdit ? bookToEdit.title : '') + '" placeholder="Book Title" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />' +
+          '<div class="grid grid-cols-2 gap-2">' +
+            '<select name="lang" class="rounded-xl border border-slate-300 px-3 py-2 text-sm">' +
+              '<option value="English" ' + (bookToEdit && bookToEdit.lang === 'English' ? 'selected' : '') + '>English</option>' +
+              '<option value="Urdu" ' + (bookToEdit && bookToEdit.lang === 'Urdu' ? 'selected' : '') + '>Urdu</option>' +
+            '</select>' +
+            '<input name="category" required value="' + esc(bookToEdit ? bookToEdit.category : 'General') + '" placeholder="Category" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />' +
+          '</div>' +
+          '<input name="pricePi" type="number" step="0.1" min="0" required value="' + esc(bookToEdit ? bookToEdit.pricePi : '2.0') + '" placeholder="Price in Pi" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />' +
+          '<input name="pdfUrl" type="url" value="' + esc(bookToEdit ? (bookToEdit.pdfUrl || '') : '') + '" placeholder="https://... PDF Link (optional)" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />' +
+          '<textarea name="excerpt" required rows="3" placeholder="Short description or chapter preview..." class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">' + esc(bookToEdit ? bookToEdit.excerpt : '') + '</textarea>' +
+          '<div class="flex gap-2">' +
+            '<button type="submit" class="flex-1 rounded-xl bg-purple-900 text-amber-300 py-2.5 text-xs font-extrabold">' + (bookToEdit ? 'Save Changes' : 'Publish to Catalog') + '</button>' +
+            (bookToEdit ? '<button type="button" id="cancelEditBtn" class="px-4 rounded-xl bg-slate-100 text-slate-700 py-2.5 text-xs font-bold">Cancel</button>' : '') +
+          '</div>' +
+        '</form>' +
+        '<div class="rounded-2xl bg-white border border-slate-200 p-4 space-y-2 mt-4">' +
+          '<h3 class="text-sm font-extrabold text-purple-950">Manage Books</h3>' +
+          state.books.map(b =>
+            '<div class="flex items-center justify-between gap-2 py-2 border-b border-slate-100 last:border-0">' +
+              '<div class="text-xs min-w-0">' +
+                '<p class="font-bold text-slate-900 truncate">' + esc(b.title) + '</p>' +
+                '<p class="text-slate-500">' + esc(b.lang) + ' • ' + esc(b.category) + ' • ' + esc(b.pricePi) + ' π</p>' +
+              '</div>' +
+              '<div class="flex gap-1.5 shrink-0">' +
+                '<button data-edit="' + esc(b.id) + '" type="button" class="edit-btn px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 text-xs font-bold">Edit</button>' +
+                '<button data-del="' + esc(b.id) + '" type="button" class="del-btn px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 tex
