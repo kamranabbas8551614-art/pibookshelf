@@ -1,0 +1,1341 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>PiBookShelf — Digital E-Book Store</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & Noto Nastaliq Urdu for Urdu previews -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Nastaliq+Urdu:wght@400;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            urdu: ['Noto Nastaliq Urdu', 'serif'],
+          },
+          colors: {
+            pi: {
+              purple: '#4C1D95',
+              violet: '#6D28D9',
+              light: '#F5F3FF',
+              gold: '#F59E0B',
+              amber: '#FBBF24',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    /* Hide scrollbars for horizontal carousels and filter rows */
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    /* Smooth transitions and tap highlight cleanup */
+    * { -webkit-tap-highlight-color: transparent; }
+    body { font-family: 'Inter', sans-serif; background-color: #F8FAFC; }
+
+    /* Slide-up animation for modals */
+    @keyframes slideUp {
+      from { transform: translateY(100%); opacity: 0.7; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+    .animate-slide-up { animation: slideUp 0.25s cubic-bezier(0.16, 1, 0.3, 1); }
+
+    /* Fade-in animation */
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+    .animate-fade-in { animation: fadeIn 0.2s ease-out; }
+  </style>
+</head>
+<body class="text-slate-900 antialiased selection:bg-amber-200 selection:text-purple-950">
+
+  <!-- App Shell (Mobile-First Centered Container on Desktop) -->
+  <div id="app" class="mx-auto min-h-screen max-w-md bg-slate-50 shadow-2xl relative flex flex-col pb-20">
+
+    <!-- Top Header -->
+    <header class="sticky top-0 z-30 bg-gradient-to-r from-[#3B0764] via-[#4C1D95] to-[#6D28D9] text-white px-4 pt-3 pb-3 shadow-md">
+      <div class="flex items-center justify-between gap-2">
+        <!-- Brand Logo -->
+        <button onclick="switchTab('home')" class="flex items-center gap-2.5 text-left focus:outline-none">
+          <div class="w-9 h-9 rounded-xl bg-white/10 border border-amber-400/50 flex items-center justify-center shadow-inner relative">
+            <svg class="w-5 h-5 text-amber-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path>
+              <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path>
+            </svg>
+            <span class="absolute -bottom-1 -right-1 text-[10px] font-extrabold bg-amber-400 text-purple-950 w-4 h-4 rounded-full flex items-center justify-center shadow">π</span>
+          </div>
+          <div>
+            <h1 class="text-base font-extrabold tracking-tight leading-none">
+              Pi<span class="text-amber-400">BookShelf</span>
+            </h1>
+            <p class="text-[10px] text-purple-200 font-medium tracking-wide mt-0.5">DIGITAL E-BOOK STORE</p>
+          </div>
+        </button>
+
+        <!-- Header Actions -->
+        <div class="flex items-center gap-2">
+          <button onclick="toggleSearchBar()" aria-label="Toggle Search" class="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center transition">
+            <svg class="w-4.5 h-4.5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="11" cy="11" r="8"></circle>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            </svg>
+          </button>
+          <button onclick="switchTab('cart')" aria-label="Open Cart" class="relative w-9 h-9 rounded-xl bg-amber-400/20 border border-amber-400/40 hover:bg-amber-400/30 flex items-center justify-center transition">
+            <svg class="w-4.5 h-4.5 text-amber-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="9" cy="21" r="1"></circle>
+              <circle cx="20" cy="21" r="1"></circle>
+              <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path>
+            </svg>
+            <span id="header-cart-badge" class="hidden absolute -top-1.5 -right-1.5 bg-amber-400 text-purple-950 text-[10px] font-extrabold min-w-[18px] h-[18px] px-1 rounded-full flex items-center justify-center shadow-sm">0</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Expandable Search Bar -->
+      <div id="search-container" class="hidden mt-3 animate-fade-in">
+        <div class="relative">
+          <svg class="w-4 h-4 text-purple-300 absolute left-3 top-1/2 -translate-y-1/2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
+          <input id="search-input" type="text" placeholder="Search title, author, or category..."
+            oninput="handleSearch(this.value)"
+            class="w-full bg-white/15 border border-white/25 text-white placeholder-purple-200 text-sm rounded-xl pl-9 pr-9 py-2.5 focus:outline-none focus:bg-white/20 focus:border-amber-400 transition" />
+          <button onclick="clearSearch()" id="clear-search-btn" class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-purple-200 hover:text-white">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- MAIN CONTENT VIEWS -->
+    <main class="flex-1 px-4 pt-4">
+
+      <!-- ================= VIEW: HOME & CATALOG ================= -->
+      <section id="view-home" class="space-y-5 animate-fade-in">
+
+        <!-- Featured Carousel -->
+        <div id="featured-section">
+          <div class="flex items-center justify-between mb-2.5">
+            <h2 class="text-sm font-bold text-slate-800 flex items-center gap-1.5">
+              <span class="w-1.5 h-4 bg-amber-500 rounded-full"></span>
+              Featured E-Books
+            </h2>
+            <span class="text-[11px] font-semibold text-purple-700 bg-purple-100 px-2 py-0.5 rounded-full">Top Picks</span>
+          </div>
+          <div id="featured-carousel" class="flex gap-3 overflow-x-auto no-scrollbar pb-1 -mx-4 px-4">
+            <!-- Populated via JS -->
+          </div>
+        </div>
+
+        <!-- Category Filters -->
+        <div class="space-y-2.5">
+          <div class="flex gap-2 overflow-x-auto no-scrollbar -mx-4 px-4" id="category-pills">
+            <!-- Populated via JS -->
+          </div>
+          <!-- Language Filters -->
+          <div class="flex items-center gap-2">
+            <span class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Lang:</span>
+            <div class="flex gap-1.5 overflow-x-auto no-scrollbar" id="language-pills">
+              <!-- Populated via JS -->
+            </div>
+          </div>
+        </div>
+
+        <!-- Catalog Grid -->
+        <div>
+          <div class="flex items-center justify-between mb-3">
+            <h2 class="text-sm font-bold text-slate-800" id="catalog-heading">All E-Books</h2>
+            <span class="text-xs font-medium text-slate-500" id="catalog-count">0 books</span>
+          </div>
+          <div id="catalog-grid" class="grid grid-cols-2 gap-3 pb-4">
+            <!-- Populated via JS -->
+          </div>
+          <div id="catalog-empty" class="hidden text-center py-12 bg-white rounded-2xl border border-slate-200/80">
+            <div class="text-3xl mb-2">📚</div>
+            <p class="text-sm font-semibold text-slate-700">No e-books found</p>
+            <p class="text-xs text-slate-500 mt-1">Try changing your search or filters.</p>
+            <button onclick="resetFilters()" class="mt-3 text-xs font-bold text-purple-700 bg-purple-50 hover:bg-purple-100 px-4 py-2 rounded-xl transition">Reset Filters</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= VIEW: MY LIBRARY ================= -->
+      <section id="view-library" class="hidden space-y-4 animate-fade-in pb-4">
+        <div class="flex items-center justify-between">
+          <div>
+            <h2 class="text-lg font-extrabold text-slate-900">My Library</h2>
+            <p class="text-xs text-slate-500">Your purchased e-books ready to read offline.</p>
+          </div>
+          <span id="library-count-badge" class="text-xs font-bold bg-purple-100 text-purple-800 px-2.5 py-1 rounded-full">0 Owned</span>
+        </div>
+
+        <div id="library-list" class="space-y-3">
+          <!-- Populated via JS -->
+        </div>
+
+        <div id="library-empty" class="hidden text-center py-14 bg-white rounded-2xl border border-dashed border-slate-300 px-6">
+          <div class="w-14 h-14 mx-auto mb-3 rounded-2xl bg-purple-50 text-purple-700 flex items-center justify-center">
+            <svg class="w-7 h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+              <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
+            </svg>
+          </div>
+          <h3 class="text-sm font-bold text-slate-800">Your shelf is empty</h3>
+          <p class="text-xs text-slate-500 mt-1">Browse the catalog and purchase e-books with Pi to build your personal digital library.</p>
+          <button onclick="switchTab('home')" class="mt-4 bg-purple-700 hover:bg-purple-800 text-white text-xs font-bold px-5 py-2.5 rounded-xl shadow transition">Explore Catalog</button>
+        </div>
+      </section>
+
+      <!-- ================= VIEW: CART & CHECKOUT ================= -->
+      <section id="view-cart" class="hidden space-y-4 animate-fade-in pb-4">
+        <div class="flex items-center justify-between">
+          <div>
+            <h2 class="text-lg font-extrabold text-slate-900">Your Cart</h2>
+            <p class="text-xs text-slate-500">Review items before Pi checkout.</p>
+          </div>
+          <button onclick="clearCart()" id="clear-cart-btn" class="hidden text-xs font-semibold text-rose-600 hover:underline">Clear All</button>
+        </div>
+
+        <div id="cart-items" class="space-y-3">
+          <!-- Populated via JS -->
+        </div>
+
+        <div id="cart-summary" class="hidden bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-3">
+          <div class="flex items-center justify-between text-xs text-slate-500">
+            <span>Items (<span id="cart-summary-count">0</span>)</span>
+            <span id="cart-subtotal">0.00 π</span>
+          </div>
+          <div class="flex items-center justify-between text-xs text-slate-500">
+            <span>Digital Delivery</span>
+            <span class="text-emerald-600 font-semibold">Instant & Free</span>
+          </div>
+          <div class="border-t border-slate-100 pt-3 flex items-center justify-between">
+            <span class="text-sm font-bold text-slate-800">Total</span>
+            <span id="cart-total" class="text-xl font-extrabold text-purple-900">0.00 π</span>
+          </div>
+          <button onclick="openCheckoutModal()" class="w-full py-3.5 rounded-xl bg-gradient-to-r from-purple-800 to-purple-600 hover:from-purple-900 hover:to-purple-700 text-white font-bold text-sm shadow-lg shadow-purple-200 flex items-center justify-center gap-2 transition active:scale-[0.99]">
+            <span class="w-5 h-5 rounded-full bg-amber-400 text-purple-950 font-extrabold text-xs flex items-center justify-center">π</span>
+            Checkout with Pi
+          </button>
+          <p class="text-[10px] text-center text-slate-400">Simulated Pi Payment — ready for Pi SDK integration in App Studio.</p>
+        </div>
+
+        <div id="cart-empty" class="hidden text-center py-14 bg-white rounded-2xl border border-dashed border-slate-300 px-6">
+          <div class="w-14 h-14 mx-auto mb-3 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center">
+            <svg class="w-7 h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <circle cx="9" cy="21" r="1"></circle><circle cx="20" cy="21" r="1"></circle>
+              <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path>
+            </svg>
+          </div>
+          <h3 class="text-sm font-bold text-slate-800">Cart is empty</h3>
+          <p class="text-xs text-slate-500 mt-1">Find your next great read from the store.</p>
+          <button onclick="switchTab('home')" class="mt-4 bg-purple-700 hover:bg-purple-800 text-white text-xs font-bold px-5 py-2.5 rounded-xl shadow transition">Browse Books</button>
+        </div>
+      </section>
+
+      <!-- ================= VIEW: ADMIN / SELLER ================= -->
+      <section id="view-admin" class="hidden space-y-4 animate-fade-in pb-4">
+        <!-- PIN Gate -->
+        <div id="admin-pin-gate" class="bg-white rounded-2xl border border-slate-200 p-6 text-center shadow-sm mt-4">
+          <div class="w-12 h-12 rounded-2xl bg-purple-100 text-purple-800 mx-auto mb-3 flex items-center justify-center">
+            <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+              <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+            </svg>
+          </div>
+          <h2 class="text-base font-extrabold text-slate-900">Seller / Admin Panel</h2>
+          <p class="text-xs text-slate-500 mt-1">Enter your owner PIN to add, edit, or remove e-books.</p>
+          <div class="mt-4 max-w-[200px] mx-auto">
+            <input id="admin-pin-input" type="password" inputmode="numeric" maxlength="6" placeholder="••••"
+              class="w-full text-center tracking-[0.5em] text-xl font-bold border-2 border-slate-200 rounded-xl py-2.5 focus:outline-none focus:border-purple-600 transition" />
+          </div>
+          <p id="admin-pin-error" class="hidden text-xs font-semibold text-rose-600 mt-2">Incorrect PIN. Try again.</p>
+          <button onclick="unlockAdmin()" class="mt-4 w-full max-w-[200px] py-2.5 rounded-xl bg-purple-800 hover:bg-purple-900 text-white font-bold text-sm shadow transition">Unlock Panel</button>
+          <p class="text-[11px] text-slate-400 mt-3">Demo PIN: <span class="font-bold text-slate-600">1234</span> (change in code before launch)</p>
+        </div>
+
+        <!-- Admin Dashboard (Unlocked) -->
+        <div id="admin-dashboard" class="hidden space-y-5">
+          <div class="flex items-center justify-between">
+            <div>
+              <h2 class="text-lg font-extrabold text-slate-900">Catalog Manager</h2>
+              <p class="text-xs text-slate-500">Add or edit e-books stored in your app.</p>
+            </div>
+            <button onclick="lockAdmin()" class="text-xs font-semibold text-purple-700 bg-purple-50 hover:bg-purple-100 px-3 py-1.5 rounded-lg transition">Lock</button>
+          </div>
+
+          <!-- Add / Edit Form -->
+          <form id="admin-book-form" onsubmit="saveBook(event)" class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-3">
+            <div class="flex items-center justify-between">
+              <h3 id="admin-form-title" class="text-sm font-bold text-slate-800">Add New E-Book</h3>
+              <button type="button" id="admin-cancel-edit" onclick="resetAdminForm()" class="hidden text-xs font-semibold text-slate-500 hover:text-slate-800">Cancel Edit</button>
+            </div>
+            <input type="hidden" id="book-edit-id" value="" />
+
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Book Title *</label>
+              <input id="book-title" required type="text" placeholder="e.g., Learn Web3 with Pi" class="w-full text-sm border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:border-purple-600" />
+            </div>
+
+            <div class="grid grid-cols-2 gap-2.5">
+              <div>
+                <label class="block text-[11px] font-semibold text-slate-600 mb-1">Author *</label>
+                <input id="book-author" required type="text" placeholder="Author name" class="w-full text-sm border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:border-purple-600" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-semibold text-slate-600 mb-1">Price (π) *</label>
+                <input id="book-price" required type="number" step="0.01" min="0" placeholder="2.50" class="w-full text-sm border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:border-purple-600" />
+              </div>
+            </div>
+
+            <div class="grid grid-cols-3 gap-2">
+              <div>
+                <label class="block text-[11px] font-semibold text-slate-600 mb-1">Category</label>
+                <select id="book-category" class="w-full text-xs border border-slate-200 rounded-xl px-2 py-2 bg-white focus:outline-none focus:border-purple-600">
+                  <option>Education</option>
+                  <option>Islamic</option>
+                  <option>Tech</option>
+                  <option>Business</option>
+                  <option>Fiction</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-[11px] font-semibold text-slate-600 mb-1">Language</label>
+                <select id="book-language" class="w-full text-xs border border-slate-200 rounded-xl px-2 py-2 bg-white focus:outline-none focus:border-purple-600">
+                  <option>English</option>
+                  <option>Urdu</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-[11px] font-semibold text-slate-600 mb-1">Pages</label>
+                <input id="book-pages" type="number" min="1" value="120" class="w-full text-xs border border-slate-200 rounded-xl px-2 py-2 focus:outline-none focus:border-purple-600" />
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Short Summary *</label>
+              <textarea id="book-summary" required rows="2" placeholder="Brief description of what readers will learn..." class="w-full text-sm border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:border-purple-600"></textarea>
+            </div>
+
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Free Sample Excerpt</label>
+              <textarea id="book-sample" rows="2" placeholder="First paragraph or chapter excerpt..." class="w-full text-sm border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:border-purple-600"></textarea>
+            </div>
+
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Read Content or Download Link</label>
+              <textarea id="book-content" rows="3" placeholder="Paste full text content (separate pages with ---) or external PDF link..." class="w-full text-sm border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:border-purple-600"></textarea>
+            </div>
+
+            <label class="flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
+              <input id="book-featured" type="checkbox" class="rounded text-purple-700 focus:ring-purple-500" />
+              Feature this book in the top carousel
+            </label>
+
+            <button type="submit" id="admin-save-btn" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-purple-800 to-purple-600 text-white font-bold text-sm shadow transition active:scale-[0.99]">Save E-Book</button>
+          </form>
+
+          <!-- Manage Existing Books -->
+          <div class="space-y-2.5">
+            <h3 class="text-sm font-bold text-slate-800">Manage Catalog (<span id="admin-book-count">0</span>)</h3>
+            <div id="admin-book-list" class="space-y-2.5">
+              <!-- Populated via JS -->
+            </div>
+          </div>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- Bottom Navigation Bar -->
+    <nav class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md bg-white/95 backdrop-blur border-t border-slate-200/80 z-30 px-2 py-2 flex items-center justify-around shadow-[0_-4px_20px_rgba(0,0,0,0.04)]">
+      <button onclick="switchTab('home')" data-tab="home" class="nav-btn flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl text-purple-800 font-semibold transition">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
+          <polyline points="9 22 9 12 15 12 15 22"></polyline>
+        </svg>
+        <span class="text-[10px]">Home</span>
+      </button>
+
+      <button onclick="switchTab('library')" data-tab="library" class="nav-btn flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl text-slate-400 font-medium transition">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+          <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
+        </svg>
+        <span class="text-[10px]">Library</span>
+      </button>
+
+      <button onclick="switchTab('cart')" data-tab="cart" class="nav-btn relative flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl text-slate-400 font-medium transition">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="9" cy="21" r="1"></circle>
+          <circle cx="20" cy="21" r="1"></circle>
+          <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path>
+        </svg>
+        <span id="nav-cart-badge" class="hidden absolute top-0 right-1.5 bg-amber-400 text-purple-950 text-[9px] font-extrabold min-w-[15px] h-[15px] px-0.5 rounded-full flex items-center justify-center">0</span>
+        <span class="text-[10px]">Cart</span>
+      </button>
+
+      <button onclick="switchTab('admin')" data-tab="admin" class="nav-btn flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl text-slate-400 font-medium transition">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="3"></circle>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+        </svg>
+        <span class="text-[10px]">Admin</span>
+      </button>
+    </nav>
+
+    <!-- ================= MODAL: BOOK DETAIL ================= -->
+    <div id="modal-detail" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-end justify-center">
+      <div class="w-full max-w-md bg-white rounded-t-3xl max-h-[90vh] overflow-y-auto animate-slide-up shadow-2xl">
+        <div class="sticky top-0 bg-white/95 backdrop-blur px-5 py-3.5 border-b border-slate-100 flex items-center justify-between z-10">
+          <span class="text-xs font-bold uppercase tracking-wider text-purple-700">Book Details</span>
+          <button onclick="closeModal('modal-detail')" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-600">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+          </button>
+        </div>
+        <div id="detail-content" class="p-5 space-y-4">
+          <!-- Populated via JS -->
+        </div>
+      </div>
+    </div>
+
+    <!-- ================= MODAL: FREE SAMPLE PREVIEW ================= -->
+    <div id="modal-sample" class="hidden fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-sm flex items-end justify-center">
+      <div class="w-full max-w-md bg-white rounded-t-3xl max-h-[85vh] flex flex-col animate-slide-up shadow-2xl">
+        <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
+          <div>
+            <span class="text-[10px] font-bold uppercase tracking-wider text-amber-600">Free Sample Preview</span>
+            <h3 id="sample-title" class="text-sm font-bold text-slate-900 truncate max-w-[260px]">Book Title</h3>
+          </div>
+          <button onclick="closeModal('modal-sample')" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-600">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+          </button>
+        </div>
+        <div id="sample-body" class="p-5 overflow-y-auto text-sm leading-relaxed text-slate-700 space-y-3">
+          <!-- Populated via JS -->
+        </div>
+        <div class="p-4 border-t border-slate-100 bg-slate-50">
+          <button id="sample-action-btn" class="w-full py-3 rounded-xl bg-purple-800 hover:bg-purple-900 text-white font-bold text-sm shadow transition">Add to Cart</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================= MODAL: SIMULATED PI CHECKOUT ================= -->
+    <div id="modal-checkout" class="hidden fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
+      <div class="w-full max-w-sm bg-white rounded-3xl overflow-hidden shadow-2xl animate-fade-in">
+        <div class="bg-gradient-to-r from-[#3B0764] to-[#6D28D9] text-white p-5 text-center">
+          <div class="w-12 h-12 mx-auto mb-2 rounded-full bg-amber-400 text-purple-950 font-extrabold text-2xl flex items-center justify-center shadow-lg">π</div>
+          <h3 class="text-base font-extrabold">Confirm Pi Payment</h3>
+          <p class="text-xs text-purple-200 mt-0.5">Simulated Checkout • Pi SDK Ready</p>
+        </div>
+        <div id="checkout-body" class="p-5 space-y-4">
+          <div class="bg-slate-50 rounded-2xl p-3.5 border border-slate-200/80 space-y-2 text-xs">
+            <div class="flex justify-between text-slate-600">
+              <span>Books in order</span>
+              <span id="checkout-count" class="font-bold text-slate-800">0</span>
+            </div>
+            <div class="flex justify-between text-slate-600">
+              <span>Network fee (demo)</span>
+              <span class="font-bold text-emerald-600">0.00 π</span>
+            </div>
+            <div class="border-t border-slate-200 pt-2 flex justify-between text-sm font-extrabold text-purple-900">
+              <span>Total Amount</span>
+              <span id="checkout-total">0.00 π</span>
+            </div>
+          </div>
+          <div class="flex gap-2.5">
+            <button onclick="closeModal('modal-checkout')" class="flex-1 py-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm transition">Cancel</button>
+            <button onclick="confirmPiPayment()" id="confirm-pay-btn" class="flex-1 py-3 rounded-xl bg-amber-400 hover:bg-amber-500 text-purple-950 font-extrabold text-sm shadow transition">Pay Now</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================= MODAL: FULLSCREEN READER ================= -->
+    <div id="modal-reader" class="hidden fixed inset-0 z-50 flex flex-col bg-white text-slate-900 transition-colors duration-200">
+      <!-- Reader Top Bar -->
+      <div id="reader-header" class="px-4 py-3 border-b border-slate-200 flex items-center justify-between bg-white/95 backdrop-blur">
+        <button onclick="closeReader()" class="flex items-center gap-1 text-sm font-bold text-purple-700">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="15 18 9 12 15 6"></polyline></svg>
+          Library
+        </button>
+        <h3 id="reader-book-title" class="text-xs font-bold truncate max-w-[160px] text-center">Book Title</h3>
+        <button onclick="toggleBookmark()" id="reader-bookmark-btn" class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 transition" title="Bookmark this page">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
+          </svg>
+        </button>
+      </div>
+
+      <!-- Reader Content Area -->
+      <div id="reader-scroll-area" class="flex-1 overflow-y-auto px-5 py-6 max-w-md mx-auto w-full">
+        <div id="reader-page-content" class="leading-relaxed space-y-4">
+          <!-- Populated via JS -->
+        </div>
+      </div>
+
+      <!-- Reader Bottom Controls -->
+      <div id="reader-footer" class="px-4 py-3 border-t border-slate-200 bg-white flex items-center justify-between gap-2 max-w-md mx-auto w-full">
+        <!-- Font size & theme -->
+        <div class="flex items-center gap-1.5">
+          <button onclick="changeFontSize(-2)" class="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-bold">A-</button>
+          <button onclick="changeFontSize(2)" class="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-bold">A+</button>
+          <button onclick="toggleReaderTheme()" id="reader-theme-btn" class="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-bold">🌙</button>
+        </div>
+        <!-- Page Navigation -->
+        <div class="flex items-center gap-2">
+          <button onclick="changeReaderPage(-1)" id="reader-prev-btn" class="px-3 py-1.5 rounded-lg bg-purple-100 text-purple-800 text-xs font-bold disabled:opacity-40">Prev</button>
+          <span id="reader-page-indicator" class="text-[11px] font-bold text-slate-500 min-w-[44px] text-center">1 / 1</span>
+          <button onclick="changeReaderPage(1)" id="reader-next-btn" class="px-3 py-1.5 rounded-lg bg-purple-800 text-white text-xs font-bold disabled:opacity-40">Next</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="hidden fixed bottom-20 left-1/2 -translate-x-1/2 z-50 bg-slate-900 text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-xl flex items-center gap-2 whitespace-nowrap animate-fade-in">
+      <span id="toast-msg">Message</span>
+    </div>
+
+  </div>
+
+  <!-- Application Logic -->
+  <script>
+    // =========================================================
+    // 1. SEED DATA & STORAGE KEYS
+    // =========================================================
+    const STORAGE_KEYS = {
+      books: 'pibookshelf_books_v1',
+      cart: 'pibookshelf_cart_v1',
+      library: 'pibookshelf_library_v1',
+      bookmarks: 'pibookshelf_bookmarks_v1',
+      readerSettings: 'pibookshelf_reader_settings_v1'
+    };
+
+    const ADMIN_PIN = '1234'; // Change before publishing
+
+    const CATEGORY_LIST = ['All', 'Education', 'Islamic', 'Tech', 'Business', 'Fiction'];
+    const LANGUAGE_LIST = ['All', 'English', 'Urdu'];
+
+    const COVER_STYLES = {
+      Education: 'from-purple-900 via-purple-700 to-indigo-600',
+      Islamic: 'from-emerald-900 via-emerald-700 to-teal-600',
+      Tech: 'from-slate-900 via-violet-800 to-purple-600',
+      Business: 'from-amber-700 via-orange-600 to-purple-900',
+      Fiction: 'from-fuchsia-900 via-purple-800 to-rose-700',
+    };
+
+    const CATEGORY_ICONS = {
+      Education: '🎓',
+      Islamic: '🕌',
+      Tech: '💻',
+      Business: '📈',
+      Fiction: '✨'
+    };
+
+    const DEFAULT_BOOKS = [
+      {
+        id: 'book-1',
+        title: 'Mastering Pi & Web3 Basics',
+        author: 'Tariq Mahmood',
+        category: 'Tech',
+        language: 'English',
+        price: 3.50,
+        pages: 148,
+        featured: true,
+        summary: 'A practical beginner guide to understanding digital currencies, decentralized apps, and how Pi Network empowers everyday creators.',
+        sample: 'Chapter 1: Why Web3 Matters Today.\n\nFor the first time in internet history, users do not have to be just consumers. With community-driven ecosystems, creators can build small, useful applications directly for millions of mobile users without complex infrastructure.',
+        content: [
+          'Chapter 1: Why Web3 Matters Today\n\nFor the first time in internet history, users do not have to be just consumers. With community-driven ecosystems, creators can build small, useful applications directly for millions of mobile users without complex infrastructure.\n\nIn this book, we break down wallets, identity, and utility apps into simple, everyday language.',
+          'Chapter 2: Building for Real Utility\n\nThe strongest digital ecosystems thrive on utility. Whether it is a local directory, an e-book shelf, or a study companion, solving one clear problem well beats building ten half-finished features.\n\nFocus on fast mobile loading, clear pricing, and trustworthy delivery.',
+          'Chapter 3: Launching Your First App\n\nStart with a minimum viable product (MVP). Seed it with real examples, invite early testers, gather feedback, and improve one workflow at a time.'
+        ]
+      },
+      {
+        id: 'book-2',
+        title: 'سبز روشنی: اسلامی اخلاقیات',
+        author: 'مولانا احمد رضا',
+        category: 'Islamic',
+        language: 'Urdu',
+        price: 2.00,
+        pages: 112,
+        featured: true,
+        summary: 'روزمرہ زندگی میں سچائی، امانت، صبر اور حسنِ اخلاق کو اپنانے پر ایک آسان اور دلنشین کتاب۔',
+        sample: 'باب اول: حسنِ اخلاق کی اہمیت\n\nاچھا اخلاق انسان کا سب سے بڑا سرمایہ ہے۔ جب ہم دوسروں کے ساتھ نرمی اور انصاف سے پیش آتے ہیں تو نہ صرف ہمارا معاشرہ خوبصورت بنتا ہے بلکہ دل کو حقیقی سکون بھی حاصل ہوتا ہے۔',
+        content: [
+          'باب اول: حسنِ اخلاق کی اہمیت\n\nاچھا اخلاق انسان کا سب سے بڑا سرمایہ ہے۔ جب ہم دوسروں کے ساتھ نرمی اور انصاف سے پیش آتے ہیں تو نہ صرف ہمارا معاشرہ خوبصورت بنتا ہے بلکہ دل کو حقیقی سکون بھی حاصل ہوتا ہے۔',
+          'باب دوم: امانت اور دیانت\n\nکاروبار ہو یا گھریلو ذمہ داریاں، امانت داری کامیابی کی کنجی ہے۔ وعدہ پورا کرنا اور حق دار کو اس کا حق دینا مضبوط کردار کی علامت ہے۔',
+          'باب سوم: شکر اور صبر\n\nمشکل وقت میں صبر اور نعمت پر شکر انسان کو ہر حال میں مطمئن رکھتا ہے۔ یہی وہ خوبیاں ہیں جو زندگی کو متوازن بناتی ہیں۔'
+        ]
+      },
+      {
+        id: 'book-3',
+        title: 'Smart Study Habits',
+        author: 'Dr. Ayesha Khan',
+        category: 'Education',
+        language: 'English',
+        price: 1.50,
+        pages: 96,
+        featured: true,
+        summary: 'Science-backed memory techniques, Pomodoro scheduling, and exam strategies designed for students and lifelong learners.',
+        sample: 'Introduction: Study Smarter, Not Longer.\n\nRe-reading notes five times feels productive, yet research shows active recall—closing the book and testing yourself—doubles long-term retention in half the time.',
+        content: [
+          'Page 1: Active Recall\n\nClosing your textbook and explaining a concept aloud forces your brain to retrieve information. That small struggle is exactly what builds stronger memory pathways.',
+          'Page 2: Spaced Repetition\n\nReviewing material on Day 1, Day 3, Day 7, and Day 21 beats a single midnight cramming session every time.',
+          'Page 3: Deep Focus Blocks\n\nPut your phone in another room for 25 minutes. Single-tasking with short 5-minute breaks keeps energy high without burnout.'
+        ]
+      },
+      {
+        id: 'book-4',
+        title: 'Micro-Business Playbook',
+        author: 'Salman Qureshi',
+        category: 'Business',
+        language: 'English',
+        price: 4.00,
+        pages: 180,
+        featured: false,
+        summary: 'Turn a small skill or digital product into a sustainable side business with zero inventory and smart pricing.',
+        sample: 'Chapter 1: Selling What You Know.\n\nE-books, templates, and guides have near-zero marginal cost. Write it once, design it cleanly, and deliver it instantly to readers around the world.',
+        content: [
+          'Chapter 1: Selling What You Know\n\nE-books, templates, and guides have near-zero marginal cost. Write it once, design it cleanly, and deliver it instantly to readers around the world.',
+          'Chapter 2: Pricing for Trust\n\nAvoid underpricing to zero when your guide saves hours of trial and error. Offer a generous free sample so readers can experience your clarity before buying.',
+          'Chapter 3: Building Repeat Readers\n\nYour best customer is someone who already finished your first book. Keep a clean catalog and always deliver genuine value.'
+        ]
+      },
+      {
+        id: 'book-5',
+        title: 'رات کا مسافر',
+        author: 'فرحین زہرا',
+        category: 'Fiction',
+        language: 'Urdu',
+        price: 2.75,
+        pages: 210,
+        featured: false,
+        summary: 'ایک پراسرار اور جذباتی سفر کی داستان جہاں امید، دوستی اور خود شناسی ہر موڑ پر نیا رخ لیتی ہے۔',
+        sample: 'پہلا منظر:\n\nشام کی ہلکی بارش میں پرانے اسٹیشن کی لالٹین مدھم سی جل رہی تھی۔ اس کے ہاتھ میں ایک چھوٹی سی ڈائری تھی جس کا آخری صفحہ ابھی تک خالی تھا۔',
+        content: [
+          'باب اول: اسٹیشن کی لالٹین\n\nشام کی ہلکی بارش میں پرانے اسٹیشن کی لالٹین مدھم سی جل رہی تھی۔ اس کے ہاتھ میں ایک چھوٹی سی ڈائری تھی جس کا آخری صفحہ ابھی تک خالی تھا۔',
+          'باب دوم: پہلا خط\n\nٹرین کے چلتے ہی کھڑکی کے باہر روشنیاں پیچھے چھوٹنے لگیں۔ اس نے جیب سے پرانا خط نکالا اور ایک بار پھر پڑھنا شروع کیا۔',
+          'باب سوم: نئی صبح\n\nجب سورج پہاڑوں کے پیچھے سے نکلا تو سفر کی تھکن کہیں غائب ہو چکی تھی۔ ہر نیا دن ایک نئی شروعات کا پیغام لے کر آتا ہے۔'
+        ]
+      }
+    ];
+
+    // =========================================================
+    // 2. APP STATE
+    // =========================================================
+    let state = {
+      books: [],
+      cart: [],
+      library: [], // array of book IDs
+      bookmarks: {}, // { bookId: pageIndex }
+      readerSettings: { fontSize: 16, darkMode: false },
+      activeTab: 'home',
+      selectedCategory: 'All',
+      selectedLanguage: 'All',
+      searchQuery: '',
+      adminUnlocked: false,
+      activeReaderBookId: null,
+      activeReaderPage: 0,
+    };
+
+    function loadState() {
+      try {
+        state.books = JSON.parse(localStorage.getItem(STORAGE_KEYS.books)) || [...DEFAULT_BOOKS];
+        state.cart = JSON.parse(localStorage.getItem(STORAGE_KEYS.cart)) || [];
+        state.library = JSON.parse(localStorage.getItem(STORAGE_KEYS.library)) || [];
+        state.bookmarks = JSON.parse(localStorage.getItem(STORAGE_KEYS.bookmarks)) || {};
+        state.readerSettings = JSON.parse(localStorage.getItem(STORAGE_KEYS.readerSettings)) || { fontSize: 16, darkMode: false };
+      } catch (e) {
+        state.books = [...DEFAULT_BOOKS];
+      }
+    }
+
+    function persist(key, value) {
+      try {
+        localStorage.setItem(key, JSON.stringify(value));
+      } catch (e) {}
+    }
+
+    // =========================================================
+    // 3. UTILITIES & UI HELPERS
+    // =========================================================
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      document.getElementById('toast-msg').textContent = msg;
+      toast.classList.remove('hidden');
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => toast.classList.add('hidden'), 2300);
+    }
+
+    function escapeHtml(str) {
+      return String(str || '').replace(/[&<>"']/g, s => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[s]));
+    }
+
+    function formatPi(val) {
+      return Number(val || 0).toFixed(2) + ' π';
+    }
+
+    function getCoverHtml(book, size = 'card') {
+      const grad = COVER_STYLES[book.category] || COVER_STYLES.Education;
+      const icon = CATEGORY_ICONS[book.category] || '📘';
+      const isUrdu = book.language === 'Urdu';
+      if (size === 'featured') {
+        return `
+          <div class="w-full h-36 rounded-xl bg-gradient-to-br ${grad} p-3 flex flex-col justify-between relative overflow-hidden shadow-inner">
+            <div class="absolute -right-4 -top-4 w-16 h-16 rounded-full bg-white/10"></div>
+            <div class="flex items-center justify-between relative z-10">
+              <span class="text-lg">${icon}</span>
+              <span class="text-[9px] font-extrabold bg-amber-400 text-purple-950 px-2 py-0.5 rounded-full uppercase">Featured</span>
+            </div>
+            <div class="relative z-10">
+              <p class="text-white font-extrabold text-sm leading-snug line-clamp-2 ${isUrdu ? 'font-urdu text-right' : ''}">${escapeHtml(book.title)}</p>
+              <p class="text-white/80 text-[10px] mt-0.5 truncate ${isUrdu ? 'font-urdu text-right' : ''}">${escapeHtml(book.author)}</p>
+            </div>
+          </div>`;
+      }
+      if (size === 'thumb') {
+        return `
+          <div class="w-14 h-20 rounded-xl bg-gradient-to-br ${grad} flex flex-col items-center justify-center shrink-0 shadow-sm text-white relative overflow-hidden">
+            <span class="text-xl">${icon}</span>
+            <span class="text-[8px] font-bold opacity-80 mt-0.5">${escapeHtml(book.category)}</span>
+          </div>`;
+      }
+      return `
+        <div class="w-full h-36 rounded-xl bg-gradient-to-br ${grad} p-3 flex flex-col justify-between relative overflow-hidden shadow-inner">
+          <div class="absolute -right-5 -bottom-5 w-16 h-16 rounded-full bg-white/10"></div>
+          <div class="flex items-center justify-between relative z-10">
+            <span class="text-base">${icon}</span>
+            <span class="text-[9px] font-bold bg-black/25 text-white px-1.5 py-0.5 rounded-md backdrop-blur-sm">${escapeHtml(book.language)}</span>
+          </div>
+          <p class="text-white font-bold text-xs leading-snug line-clamp-2 relative z-10 ${isUrdu ? 'font-urdu text-right' : ''}">${escapeHtml(book.title)}</p>
+        </div>`;
+    }
+
+    function openModal(id) {
+      document.getElementById(id).classList.remove('hidden');
+      document.body.style.overflow = 'hidden';
+    }
+
+    function closeModal(id) {
+      document.getElementById(id).classList.add('hidden');
+      document.body.style.overflow = '';
+    }
+
+    // =========================================================
+    // 4. NAVIGATION & SEARCH
+    // =========================================================
+    function switchTab(tab) {
+      state.activeTab = tab;
+      ['home', 'library', 'cart', 'admin'].forEach(t => {
+        document.getElementById(`view-${t}`).classList.toggle('hidden', t !== tab);
+      });
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        const active = btn.dataset.tab === tab;
+        btn.classList.toggle('text-purple-800', active);
+        btn.classList.toggle('font-semibold', active);
+        btn.classList.toggle('text-slate-400', !active);
+        btn.classList.toggle('font-medium', !active);
+      });
+      if (tab === 'home') renderHome();
+      if (tab === 'library') renderLibrary();
+      if (tab === 'cart') renderCart();
+      if (tab === 'admin') renderAdmin();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function toggleSearchBar() {
+      const box = document.getElementById('search-container');
+      box.classList.toggle('hidden');
+      if (!box.classList.contains('hidden')) {
+        if (state.activeTab !== 'home') switchTab('home');
+        document.getElementById('search-input').focus();
+      }
+    }
+
+    function handleSearch(val) {
+      state.searchQuery = val.trim().toLowerCase();
+      document.getElementById('clear-search-btn').classList.toggle('hidden', !state.searchQuery);
+      renderCatalog();
+    }
+
+    function clearSearch() {
+      document.getElementById('search-input').value = '';
+      handleSearch('');
+    }
+
+    function resetFilters() {
+      state.selectedCategory = 'All';
+      state.selectedLanguage = 'All';
+      clearSearch();
+      renderHome();
+    }
+
+    function updateCartBadges() {
+      const count = state.cart.length;
+      ['header-cart-badge', 'nav-cart-badge'].forEach(id => {
+        const el = document.getElementById(id);
+        el.textContent = count;
+        el.classList.toggle('hidden', count === 0);
+      });
+    }
+
+    // =========================================================
+    // 5. HOME & CATALOG RENDERING
+    // =========================================================
+    function renderHome() {
+      renderFeatured();
+      renderFilterPills();
+      renderCatalog();
+      updateCartBadges();
+    }
+
+    function renderFeatured() {
+      const featured = state.books.filter(b => b.featured);
+      const section = document.getElementById('featured-section');
+      const container = document.getElementById('featured-carousel');
+      if (featured.length === 0) {
+        section.classList.add('hidden');
+        return;
+      }
+      section.classList.remove('hidden');
+      container.innerHTML = featured.map(book => `
+        <button onclick="openBookDetail('${book.id}')" class="w-48 shrink-0 text-left bg-white rounded-2xl p-2 border border-slate-200/80 shadow-sm hover:shadow-md transition active:scale-[0.98]">
+          ${getCoverHtml(book, 'featured')}
+          <div class="mt-2 px-1 flex items-center justify-between">
+            <span class="text-[11px] font-semibold text-slate-500">${escapeHtml(book.category)}</span>
+            <span class="text-xs font-extrabold text-purple-900">${formatPi(book.price)}</span>
+          </div>
+        </button>
+      `).join('');
+    }
+
+    function renderFilterPills() {
+      document.getElementById('category-pills').innerHTML = CATEGORY_LIST.map(cat => {
+        const active = state.selectedCategory === cat;
+        return `<button onclick="setCategory('${cat}')" class="shrink-0 px-3.5 py-1.5 rounded-full text-xs font-bold transition ${
+          active ? 'bg-purple-800 text-white shadow-sm' : 'bg-white text-slate-600 border border-slate-200 hover:bg-purple-50'
+        }">${cat}</button>`;
+      }).join('');
+
+      document.getElementById('language-pills').innerHTML = LANGUAGE_LIST.map(lang => {
+        const active = state.selectedLanguage === lang;
+        return `<button onclick="setLanguage('${lang}')" class="shrink-0 px-3 py-1 rounded-full text-[11px] font-bold transition ${
+          active ? 'bg-amber-400 text-purple-950 shadow-sm' : 'bg-slate-200/70 text-slate-600 hover:bg-amber-100'
+        }">${lang}</button>`;
+      }).join('');
+    }
+
+    function setCategory(cat) {
+      state.selectedCategory = cat;
+      renderFilterPills();
+      renderCatalog();
+    }
+
+    function setLanguage(lang) {
+      state.selectedLanguage = lang;
+      renderFilterPills();
+      renderCatalog();
+    }
+
+    function renderCatalog() {
+      const q = state.searchQuery;
+      const filtered = state.books.filter(b => {
+        const matchCat = state.selectedCategory === 'All' || b.category === state.selectedCategory;
+        const matchLang = state.selectedLanguage === 'All' || b.language === state.selectedLanguage;
+        const matchQ = !q || b.title.toLowerCase().includes(q) || b.author.toLowerCase().includes(q) || b.category.toLowerCase().includes(q);
+        return matchCat && matchLang && matchQ;
+      });
+
+      document.getElementById('catalog-heading').textContent = state.selectedCategory === 'All' ? 'All E-Books' : `${state.selectedCategory} Books`;
+      document.getElementById('catalog-count').textContent = `${filtered.length} ${filtered.length === 1 ? 'book' : 'books'}`;
+
+      const grid = document.getElementById('catalog-grid');
+      const empty = document.getElementById('catalog-empty');
+
+      if (filtered.length === 0) {
+        grid.innerHTML = '';
+        empty.classList.remove('hidden');
+        return;
+      }
+      empty.classList.add('hidden');
+      grid.innerHTML = filtered.map(book => {
+        const owned = state.library.includes(book.id);
+        const isUrdu = book.language === 'Urdu';
+        return `
+          <div onclick="openBookDetail('${book.id}')" class="bg-white rounded-2xl p-2 border border-slate-200/80 shadow-sm hover:shadow-md transition cursor-pointer flex flex-col active:scale-[0.98]">
+            ${getCoverHtml(book, 'card')}
+            <div class="pt-2 px-1 flex-1 flex flex-col justify-between">
+              <div>
+                <h3 class="text-xs font-bold text-slate-900 line-clamp-1 ${isUrdu ? 'font-urdu text-right' : ''}">${escapeHtml(book.title)}</h3>
+                <p class="text-[10px] text-slate-500 truncate mt-0.5 ${isUrdu ? 'font-urdu text-right' : ''}">${escapeHtml(book.author)}</p>
+              </div>
+              <div class="flex items-center justify-between mt-2 pt-2 border-t border-slate-100">
+                <span class="text-xs font-extrabold text-purple-900">${formatPi(book.price)}</span>
+                ${owned
+                  ? `<span class="text-[9px] font-bold bg-emerald-100 text-emerald-700 px-1.5 py-0.5 rounded-md">Owned</span>`
+                  : `<span class="text-[9px] font-bold bg-purple-50 text-purple-700 px-1.5 py-0.5 rounded-md">View</span>`
+                }
+              </div>
+            </div>
+          </div>`;
+      }).join('');
+    }
+
+    // =========================================================
+    // 6. BOOK DETAIL & SAMPLE PREVIEW
+    // =========================================================
+    function openBookDetail(bookId) {
+      const book = state.books.find(b => b.id === bookId);
+      if (!book) return;
+      const owned = state.library.includes(book.id);
+      const inCart = state.cart.includes(book.id);
+      const isUrdu = book.language === 'Urdu';
+
+      document.getElementById('detail-content').innerHTML = `
+        <div class="flex gap-4 items-start">
+          <div class="w-24 shrink-0">${getCoverHtml(book, 'card')}</div>
+          <div class="flex-1 min-w-0">
+            <div class="flex flex-wrap gap-1.5 mb-1.5">
+              <span class="text-[10px] font-bold bg-purple-100 text-purple-800 px-2 py-0.5 rounded-full">${escapeHtml(book.category)}</span>
+              <span class="text-[10px] font-bold bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full">${escapeHtml(book.language)}</span>
+            </div>
+            <h2 class="text-base font-extrabold text-slate-900 leading-snug ${isUrdu ? 'font-urdu text-right' : ''}">${escapeHtml(book.title)}</h2>
+            <p class="text-xs text-slate-500 mt-1 ${isUrdu ? 'font-urdu text-right' : ''}">By ${escapeHtml(book.author)}</p>
+            <div class="flex items-center gap-3 mt-2.5">
+              <span class="text-lg font-extrabold text-purple-900">${formatPi(book.price)}</span>
+              <span class="text-[11px] font-medium text-slate-400">• ${book.pages || 100} pages</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="bg-slate-50 rounded-2xl p-3.5 border border-slate-100">
+          <h4 class="text-xs font-bold text-slate-700 mb-1">About this e-book</h4>
+          <p class="text-xs text-slate-600 leading-relaxed ${isUrdu ? 'font-urdu text-right text-sm leading-loose' : ''}">${escapeHtml(book.summary)}</p>
+        </div>
+
+        <div class="flex flex-col gap-2.5 pt-1">
+          <button onclick="openSamplePreview('${book.id}')" class="w-full py-3 rounded-xl border-2 border-purple-200 bg-purple-50 hover:bg-purple-100 text-purple-800 font-bold text-sm transition flex items-center justify-center gap-2">
+            📖 Read Free Sample
+          </button>
+          ${owned
+            ? `<button onclick="closeModal('modal-detail'); openReader('${book.id}')" class="w-full py-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-lg shadow-emerald-100 transition">Read Now (In Library)</button>`
+            : inCart
+              ? `<button onclick="closeModal('modal-detail'); switchTab('cart')" class="w-full py-3.5 rounded-xl bg-amber-400 hover:bg-amber-500 text-purple-950 font-extrabold text-sm shadow transition">Go to Cart</button>`
+              : `<button onclick="addToCart('${book.id}')" class="w-full py-3.5 rounded-xl bg-gradient-to-r from-purple-800 to-purple-600 hover:from-purple-900 hover:to-purple-700 text-white font-bold text-sm shadow-lg shadow-purple-200 transition">Add to Cart • ${formatPi(book.price)}</button>`
+          }
+        </div>
+      `;
+      openModal('modal-detail');
+    }
+
+    function openSamplePreview(bookId) {
+      const book = state.books.find(b => b.id === bookId);
+      if (!book) return;
+      const owned = state.library.includes(book.id);
+      const isUrdu = book.language === 'Urdu';
+
+      document.getElementById('sample-title').textContent = book.title;
+      document.getElementById('sample-body').innerHTML = `
+        <p class="${isUrdu ? 'font-urdu text-right text-base leading-loose' : ''} whitespace-pre-line">${escapeHtml(book.sample || 'Preview excerpt not available yet for this title.')}</p>
+        <div class="mt-4 p-3 rounded-xl bg-amber-50 border border-amber-200/70 text-[11px] text-amber-800 font-medium text-center">
+          End of free sample. Purchase to unlock all ${book.pages || 100} pages in your Library.
+        </div>
+      `;
+
+      const actionBtn = document.getElementById('sample-action-btn');
+      if (owned) {
+        actionBtn.textContent = 'Open Full Book';
+        actionBtn.onclick = () => { closeModal('modal-sample'); closeModal('modal-detail'); openReader(book.id); };
+      } else {
+        actionBtn.textContent = `Add to Cart • ${formatPi(book.price)}`;
+        actionBtn.onclick = () => { addToCart(book.id); closeModal('modal-sample'); };
+      }
+      openModal('modal-sample');
+    }
+
+    // =========================================================
+    // 7. CART & SIMULATED PI CHECKOUT
+    // =========================================================
+    function addToCart(bookId) {
+      if (state.library.includes(bookId)) {
+        showToast('You already own this book!');
+        return;
+      }
+      if (!state.cart.includes(bookId)) {
+        state.cart.push(bookId);
+        persist(STORAGE_KEYS.cart, state.cart);
+        updateCartBadges();
+        showToast('Added to cart');
+      } else {
+        showToast('Already in your cart');
+      }
+      closeModal('modal-detail');
+    }
+
+    function removeFromCart(bookId) {
+      state.cart = state.cart.filter(id => id !== bookId);
+      persist(STORAGE_KEYS.cart, state.cart);
+      updateCartBadges();
+      renderCart();
+    }
+
+    function clearCart() {
+      state.cart = [];
+      persist(STORAGE_KEYS.cart, state.cart);
+      updateCartBadges();
+      renderCart();
+    }
+
+    function renderCart() {
+      const itemsContainer = document.getElementById('cart-items');
+      const summary = document.getElementById('cart-summary');
+      const empty = document.getElementById('cart-empty');
+      const clearBtn = document.getElementById('clear-cart-btn');
+
+      const cartBooks = state.cart.map(id => state.books.find(b => b.id === id)).filter(Boolean);
+      if (cartBooks.length === 0) {
+        itemsContainer.innerHTML = '';
+        summary.classList.add('hidden');
+        clearBtn.classList.add('hidden');
+        empty.classList.remove('hidden');
+        return;
+      }
+
+      empty.classList.add('hidden');
+      summary.classList.remove('hidden');
+      clearBtn.classList.remove('hidden');
+
+      const total = cartBooks.reduce((sum, b) => sum + Number(b.price || 0), 0);
+      document.getElementById('cart-summary-count').textContent = cartBooks.length;
+      document.getElementById('cart-subtotal').textContent = formatPi(total);
+      document.getElementById('cart-total').textContent = formatPi(total);
+
+      itemsContainer.innerHTML = cartBooks.map(book => `
+        <div class="bg-white rounded-2xl p-3 border border-slate-200 flex items-center gap-3 shadow-sm">
+          ${getCoverHtml(book, 'thumb')}
+          <div class="flex-1 min-w-0">
+            <h4 class="text-xs font-bold text-slate-900 truncate ${book.language === 'Urdu' ? 'font-urdu text-right' : ''}">${escapeHtml(book.title)}</h4>
+            <p class="text-[11px] text-slate-500 truncate">${escapeHtml(book.author)}</p>
+            <p class="text-sm font-extrabold text-purple-900 mt-1">${formatPi(book.price)}</p>
+          </div>
+          <button onclick="removeFromCart('${book.id}')" class="p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition" title="Remove">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14H6L5 6"></path><path d="M10 11v6"></path><path d="M14 11v6"></path></svg>
+          </button>
+        </div>
+      `).join('');
+    }
+
+    function openCheckoutModal() {
+      const cartBooks = state.cart.map(id => state.books.find(b => b.id === id)).filter(Boolean);
+      const total = cartBooks.reduce((sum, b) => sum + Number(b.price || 0), 0);
+      document.getElementById('checkout-count').textContent = cartBooks.length;
+      document.getElementById('checkout-total').textContent = formatPi(total);
+      openModal('modal-checkout');
+    }
+
+    function confirmPiPayment() {
+      const btn = document.getElementById('confirm-pay-btn');
+      btn.disabled = true;
+      btn.textContent = 'Processing...';
+
+      setTimeout(() => {
+        // Add purchased books to library
+        state.cart.forEach(id => {
+          if (!state.library.includes(id)) state.library.push(id);
+        });
+        persist(STORAGE_KEYS.library, state.library);
+        state.cart = [];
+        persist(STORAGE_KEYS.cart, state.cart);
+        updateCartBadges();
+
+        btn.disabled = false;
+        btn.textContent = 'Pay Now';
+        closeModal('modal-checkout');
+        showToast('Payment successful! Added to My Library.');
+        switchTab('library');
+      }, 900);
+    }
+
+    // =========================================================
+    // 8. MY LIBRARY & READER
+    // =========================================================
+    function renderLibrary() {
+      const list = document.getElementById('library-list');
+      const empty = document.getElementById('library-empty');
+      const ownedBooks = state.library.map(id => state.books.find(b => b.id === id)).filter(Boolean);
+
+      document.getElementById('library-count-badge').textContent = `${ownedBooks.length} Owned`;
+
+      if (ownedBooks.length === 0) {
+        list.innerHTML = '';
+        empty.classList.remove('hidden');
+        return;
+      }
+
+      empty.classList.add('hidden');
+      list.innerHTML = ownedBooks.map(book => {
+        const savedPage = state.bookmarks[book.id];
+        return `
+          <div class="bg-white rounded-2xl p-3 border border-slate-200 flex items-center gap-3 shadow-sm">
+            ${getCoverHtml(book, 'thumb')}
+            <div class="flex-1 min-w-0">
+              <h4 class="text-sm font-bold text-slate-900 truncate ${book.language === 'Urdu' ? 'font-urdu text-right' : ''}">${escapeHtml(book.title)}</h4>
+              <p class="text-[11px] text-slate-500 truncate">${escapeHtml(book.author)}</p>
+              ${savedPage !== undefined
+                ? `<span class="inline-block mt-1 text-[10px] font-semibold bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full">Bookmarked: Page ${savedPage + 1}</span>`
+                : `<span class="inline-block mt-1 text-[10px] font-medium text-emerald-600">Ready to read</span>`
+              }
+            </div>
+            <button onclick="openReader('${book.id}')" class="px-3.5 py-2 rounded-xl bg-purple-800 hover:bg-purple-900 text-white text-xs font-bold shadow-sm transition">Read</button>
+          </div>`;
+      }).join('');
+    }
+
+    function openReader(bookId) {
+      const book = state.books.find(b => b.id === bookId);
+      if (!book) return;
+      state.activeReaderBookId = bookId;
+      state.activeReaderPage = state.bookmarks[bookId] || 0;
+      const pages = getBookPages(book);
+      if (state.activeReaderPage >= pages.length) state.activeReaderPage = 0;
+
+      document.getElementById('reader-book-title').textContent = book.title;
+      applyReaderTheme();
+      renderReaderPage();
+      openModal('modal-reader');
+    }
+
+    function closeReader() {
+      closeModal('modal-reader');
+      if (state.activeTab === 'library') renderLibrary();
+    }
+
+    function getBookPages(book) {
+      if (Array.isArray(book.content) && book.content.length > 0) return book.content;
+      if (typeof book.content === 'string' && book.content.trim()) {
+        return book.content.split('---').map(p => p.trim()).filter(Boolean);
+      }
+      return [book.sample || book.summary || 'No content available yet.'];
+    }
+
+    function renderReaderPage() {
+      const book = state.books.find(b => b.id === state.activeReaderBookId);
+      if (!book) return;
+      const pages = getBookPages(book);
+      const isUrdu = book.language === 'Urdu';
+      const contentEl = document.getElementById('reader-page-content');
+
+      contentEl.style.fontSize = `${state.readerSettings.fontSize}px`;
+      contentEl.className = `leading-relaxed space-y-4 whitespace-pre-line ${isUrdu ? 'font-urdu text-right leading-[2.2]' : ''}`;
+      contentEl.textContent = pages[state.activeReaderPage];
+
+      document.getElementById('reader-page-indicator').textContent = `${state.activeReaderPage + 1} / ${pages.length}`;
+      document.getElementById('reader-prev-btn').disabled = state.activeReaderPage === 0;
+      document.getElementById('reader-next-btn').disabled = state.activeReaderPage >= pages.length - 1;
+
+      const isBookmarked = state.bookmarks[book.id] === state.activeReaderPage;
+      const bmBtn = document.getElementById('reader-bookmark-btn');
+      bmBtn.classList.toggle('text-amber-500', isBookmarked);
+      bmBtn.classList.toggle('text-slate-400', !isBookmarked);
+      bmBtn.querySelector('svg').setAttribute('fill', isBookmarked ? 'currentColor' : 'none');
+
+      document.getElementById('reader-scroll-area').scrollTop = 0;
+    }
+
+    function changeReaderPage(delta) {
+      const book = state.books.find(b => b.id === state.activeReaderBookId);
+      if (!book) return;
+      const pages = getBookPages(book);
+      const next = state.activeReaderPage + delta;
+      if (next >= 0 && next < pages.length) {
+        state.activeReaderPage = next;
+        renderReaderPage();
+      }
+    }
+
+    function toggleBookmark() {
+      const id = state.activeReaderBookId;
+      if (!id) return;
+      if (state.bookmarks[id] === state.activeReaderPage) {
+        delete state.bookmarks[id];
+        showToast('Bookmark removed');
+      } else {
+        state.bookmarks[id] = state.activeReaderPage;
+        showToast(`Bookmarked page ${state.activeReaderPage + 1}`);
+      }
+      persist(STORAGE_KEYS.bookmarks, state.bookmarks);
+      renderReaderPage();
+    }
+
+    function changeFontSize(delta) {
+      const next = Math.min(24, Math.max(13, state.readerSettings.fontSize + delta));
+      state.readerSettings.fontSize = next;
+      persist(STORAGE_KEYS.readerSettings, state.readerSettings);
+      renderReaderPage();
+    }
+
+    function toggleReaderTheme() {
+      state.readerSettings.darkMode = !state.readerSettings.darkMode;
+      persist(STORAGE_KEYS.readerSettings, state.readerSettings);
+      applyReaderTheme();
+    }
+
+    function applyReaderTheme() {
+      const dark = state.readerSettings.darkMode;
+      const modal = document.getElementById('modal-reader');
+      const header = document.getElementById('reader-header');
+      const footer = document.getElementById('reader-footer');
+      const themeBtn = document.getElementById('reader-theme-btn');
+
+      modal.classList.toggle('bg-slate-950', dark);
+      modal.classList.toggle('text-slate-100', dark);
+      modal.classList.toggle('bg-white', !dark);
+      modal.classList.toggle('text-slate-900', !dark);
+
+      header.classList.toggle('bg-slate-900', dark);
+      header.classList.toggle('border-slate-800', dark);
+      header.classList.toggle('bg-white/95', !dark);
+      header.classList.toggle('border-slate-200', !dark);
+
+      footer.classList.toggle('bg-slate-900', dark);
+      footer.classList.toggle('border-slate-800', dark);
+      footer.classList.toggle('bg-white', !dark);
+      footer.classList.toggle('border-slate-200', !dark);
+
+      themeBtn.textContent = dark ? '☀️' : '🌙';
+    }
+
+    // =========================================================
+    // 9. ADMIN / SELLER PANEL
+    // =========================================================
+    function unlockAdmin() {
+      const input = document.getElementById('admin-pin-input').value.trim();
+      const err = document.getElementById('admin-pin-error');
+      if (input === ADMIN_PIN) {
+        state.adminUnlocked = true;
+        err.classList.add('hidden');
+        document.getElementById('admin-pin-input').value = '';
+        renderAdmin();
+      } else {
+        err.classList.remove('hidden');
+      }
+    }
+
+    function lockAdmin() {
+      state.adminUnlocked = false;
+      resetAdminForm();
+      renderAdmin();
+    }
+
+    function renderAdmin() {
+      document.getElementById('admin-pin-gate').classList.toggle('hidden', state.adminUnlocked);
+      document.getElementById('admin-dashboard').classList.toggle('hidden', !state.adminUnlocked);
+      if (!state.adminUnlocked) return;
+
+      document.getElementById('admin-book-count').textContent = state.books.length;
+      document.getElementById('admin-book-list').innerHTML = state.books.map(book => `
+        <div class="bg-white rounded-2xl p-3 border border-slate-200 flex items-center justify-between gap-3 shadow-sm">
+          <div class="min-w-0 flex-1">
+            <h4 class="text-xs font-bold text-slate-900 truncate">${escapeHtml(book.title)}</h4>
+            <p class="text-[10px] text-slate-500">${escapeHtml(book.category)} • ${escapeHtml(book.language)} • <span class="font-bold text-purple-800">${formatPi(book.price)}</span></p>
+          </div>
+          <div class="flex gap-1.5 shrink-0">
+            <button onclick="editBook('${book.id}')" class="px-2.5 py-1.5 rounded-lg bg-purple-50 hover:bg-purple-100 text-purple-800 text-[11px] font-bold">Edit</button>
+            <button onclick="deleteBook('${book.id}')" class="px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-[11px] font-bold">Delete</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function saveBook(e) {
+      e.preventDefault();
+      const editId = document.getElementById('book-edit-id').value;
+      const rawContent = document.getElementById('book-content').value.trim();
+
+      const bookData = {
+        id: editId || 'book-' + Date.now(),
+        title: document.getElementById('book-title').value.trim(),
+        author: document.getElementById('book-author').value.trim(),
+        price: parseFloat(document.getElementById('book-price').value) || 0,
+        category: document.getElementById('book-category').value,
+        language: document.getElementById('book-language').value,
+        pages: parseInt(document.getElementById('book-pages').value, 10) || 100,
+        summary: document.getElementById('book-summary').value.trim(),
+        sample: document.getElementById('book-sample').value.trim(),
+        content: rawContent ? rawContent.split('---').map(p => p.trim()).filter(Boolean) : ['Content coming soon.'],
+        featured: document.getElementById('book-featured').checked
+      };
+
+      if (editId) {
+        const idx = state.books.findIndex(b => b.id === editId);
+        if (idx !== -1) state.books[idx] = bookData;
+        showToast('E-book updated!');
+      } else {
+        state.books.unshift(bookData);
+        showToast('New e-book added!');
+      }
+
+      persist(STORAGE_KEYS.books, state.books);
+      resetAdminForm();
+      renderAdmin();
+    }
+
+    function editBook(id) {
+      const book = state.books.find(b => b.id === id);
+      if (!book) return;
+      document.getElementById('book-edit-id').value = book.id;
+      document.getElementById('book-title').value = book.title;
+      document.getElementById('book-author').value = book.author;
+      document.getElementById('book-price').value = book.price;
+      document.getElementById('book-category').value = book.category;
+      document.getElementById('book-language').value = book.language;
+      document.getElementById('book-pages').value = book.pages || 100;
+      document.getElementById('book-summary').value = book.summary;
+      document.getElementById('book-sample').value = book.sample || '';
+      document.getElementById('book-content').value = Array.isArray(book.content) ? book.content.join('\n---\n') : (book.content || '');
+      document.getElementById('book-featured').checked = !!book.featured;
+
+      document.getElementById('admin-form-title').textContent = 'Edit E-Book';
+      document.getElementById('admin-save-btn').textContent = 'Update E-Book';
+      document.getElementById('admin-cancel-edit').classList.remove('hidden');
+      document.getElementById('admin-book-form').scrollIntoView({ behavior: 'smooth' });
+    }
+
+    function deleteBook(id) {
+      state.books = state.books.filter(b => b.id !== id);
+      state.cart = state.cart.filter(cid => cid !== id);
+      persist(STORAGE_KEYS.books, state.books);
+      persist(STORAGE_KEYS.cart, state.cart);
+      updateCartBadges();
+      renderAdmin();
+      showToast('E-book deleted');
+    }
+
+    function resetAdminForm() {
+      document.getElementById('admin-book-form').reset();
+      document.getElementById('book-edit-id').value = '';
+      document.getElementById('admin-form-title').textContent = 'Add New E-Book';
+      document.getElementById('admin-save-btn').textContent = 'Save E-Book';
+      document.getElementById('admin-cancel-edit').classList.add('hidden');
+    }
+
+    // =========================================================
+    // 10. INITIALIZE APP
+    // =========================================================
+    window.addEventListener('DOMContentLoaded', () => {
+      loadState();
+      renderHome();
+    });
+  </script>
+</body>
+</html>
