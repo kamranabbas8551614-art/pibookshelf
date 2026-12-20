@@ -14,21 +14,13 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Nastaliq+Urdu:wght@400;600;700&display=swap" rel="stylesheet" />
   <script>
-    tailwind.config = {
+    window.tailwind = window.tailwind || {};
+    window.tailwind.config = {
       theme: {
         extend: {
           fontFamily: {
             sans: ['Inter', 'sans-serif'],
             urdu: ['Noto Nastaliq Urdu', 'serif'],
-          },
-          colors: {
-            pi: {
-              purple: '#4C1D95',
-              violet: '#6D28D9',
-              light: '#F5F3FF',
-              gold: '#F59E0B',
-              amber: '#FBBF24',
-            }
           }
         }
       }
@@ -41,18 +33,18 @@
     body { font-family: 'Inter', sans-serif; background-color: #F8FAFC; }
   </style>
 </head>
-<body class="text-slate-900 antialiased selection:bg-amber-200 selection:text-purple-950">
+<body class="text-slate-900 antialiased">
   <div id="app" class="mx-auto min-h-screen max-w-md bg-slate-50 shadow-2xl relative flex flex-col pb-20">
     <header class="sticky top-0 z-30 bg-gradient-to-r from-[#3B0764] via-[#4C1D95] to-[#6D28D9] text-white px-4 py-3 shadow-md">
       <div class="flex items-center justify-between gap-2">
-        <button id="brandBtn" class="flex items-center gap-2.5 text-left">
+        <button id="brandBtn" type="button" class="flex items-center gap-2.5 text-left">
           <div class="w-9 h-9 rounded-xl bg-white/10 border border-amber-400/60 flex items-center justify-center font-extrabold text-amber-300 text-lg">π</div>
           <div>
             <h1 class="text-base font-extrabold leading-none">Pi<span class="text-amber-400">BookShelf</span></h1>
             <p class="text-[10px] text-purple-200 tracking-wide mt-0.5">DIGITAL E-BOOK STORE</p>
           </div>
         </button>
-        <button id="authBtn" class="px-3 py-1.5 rounded-full bg-amber-400 text-purple-950 text-xs font-bold shadow">
+        <button id="authBtn" type="button" class="px-3 py-1.5 rounded-full bg-amber-400 text-purple-950 text-xs font-bold shadow">
           Signing in...
         </button>
       </div>
@@ -62,16 +54,16 @@
     <main id="viewContainer" class="flex-1 p-4 space-y-4"></main>
 
     <nav class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md bg-white border-t border-slate-200 grid grid-cols-4 z-30">
-      <button data-tab="catalog" class="nav-btn py-2.5 text-xs font-semibold flex flex-col items-center gap-0.5 text-purple-900">
+      <button data-tab="catalog" type="button" class="nav-btn py-2.5 text-xs font-semibold flex flex-col items-center gap-0.5 text-purple-900">
         <span>Catalog</span>
       </button>
-      <button data-tab="cart" class="nav-btn py-2.5 text-xs font-semibold flex flex-col items-center gap-0.5 text-slate-500">
+      <button data-tab="cart" type="button" class="nav-btn py-2.5 text-xs font-semibold flex flex-col items-center gap-0.5 text-slate-500">
         <span>Cart (<span id="cartCount">0</span>)</span>
       </button>
-      <button data-tab="library" class="nav-btn py-2.5 text-xs font-semibold flex flex-col items-center gap-0.5 text-slate-500">
+      <button data-tab="library" type="button" class="nav-btn py-2.5 text-xs font-semibold flex flex-col items-center gap-0.5 text-slate-500">
         <span>Library</span>
       </button>
-      <button data-tab="admin" class="nav-btn py-2.5 text-xs font-semibold flex flex-col items-center gap-0.5 text-slate-500">
+      <button data-tab="admin" type="button" class="nav-btn py-2.5 text-xs font-semibold flex flex-col items-center gap-0.5 text-slate-500">
         <span>Admin</span>
       </button>
     </nav>
@@ -88,28 +80,16 @@
       { id: 'b3', title: 'Mindful Productivity', lang: 'English', category: 'Self-Help', pricePi: 1.5, pdfUrl: '', excerpt: 'Short daily frameworks for focused reading and writing.' }
     ];
 
-    let piSession = { sessionToken: null, user: null, status: 'idle', error: null };
-    let state = loadState();
-    let activeTab = 'catalog';
-    let searchQuery = '';
-    let selectedCategory = 'All';
-    let readingBookId = null;
-    let editingBookId = null;
-
-    function loadState() {
-      try {
-        const raw = localStorage.getItem(STORE_STORAGE_KEY);
-        if (raw) return JSON.parse(raw);
-      } catch (_) {}
-      return { books: DEFAULT_BOOKS, cart: [], ownedIds: ['b3'] };
-    }
-
-    function saveState() {
-      try { localStorage.setItem(STORE_STORAGE_KEY, JSON.stringify(state)); } catch (_) {}
+    function esc(str) {
+      return String(str == null ? '' : str)
+        .replace(/&/g, '&amp;')
+        .replace(/"/g, '&quot;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
     }
 
     function sanitizeUrl(url) {
-      const trimmed = (url || '').trim();
+      const trimmed = String(url || '').trim();
       if (!trimmed) return '';
       try {
         const parsed = new URL(trimmed);
@@ -119,13 +99,41 @@
       }
     }
 
-    function escapeAttr(str) {
-      return String(str || '')
-        .replace(/&/g, '&amp;')
-        .replace(/"/g, '&quot;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;');
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORE_STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.books) && parsed.books.length) {
+            return {
+              books: parsed.books,
+              cart: Array.isArray(parsed.cart) ? parsed.cart : [],
+              ownedIds: Array.isArray(parsed.ownedIds) ? parsed.ownedIds : ['b3']
+            };
+          }
+        }
+      } catch (_) {}
+      return { books: DEFAULT_BOOKS.slice(), cart: [], ownedIds: ['b3'] };
     }
+
+    function saveState() {
+      try { localStorage.setItem(STORE_STORAGE_KEY, JSON.stringify(state)); } catch (_) {}
+    }
+
+    let piSession = { sessionToken: null, user: null, status: 'idle', error: null };
+    let state = loadState();
+    let activeTab = 'catalog';
+    let searchQuery = '';
+    let selectedCategory = 'All';
+    let readingBookId = null;
+    let editingBookId = null;
+
+    window.addEventListener('error', function (ev) {
+      const c = document.getElementById('viewContainer');
+      if (c && !c.innerHTML.trim()) {
+        c.innerHTML = '<div class="rounded-xl bg-rose-50 border border-rose-200 p-3 text-xs text-rose-800">Script error: ' + esc(ev.message || 'Unknown') + '</div>';
+      }
+    });
 
     function onIncompletePaymentFound(payment) {
       return payment;
@@ -176,7 +184,7 @@
       document.getElementById('cartCount').textContent = state.cart.length;
       document.querySelectorAll('.nav-btn').forEach(btn => {
         const isActive = btn.dataset.tab === activeTab;
-        btn.className = `nav-btn py-2.5 text-xs font-semibold flex flex-col items-center gap-0.5 ${isActive ? 'text-purple-900 bg-purple-50' : 'text-slate-500'}`;
+        btn.className = 'nav-btn py-2.5 text-xs font-semibold flex flex-col items-center gap-0.5 ' + (isActive ? 'text-purple-900 bg-purple-50' : 'text-slate-500');
       });
 
       const container = document.getElementById('viewContainer');
@@ -190,14 +198,15 @@
       const categories = ['All', ...new Set(state.books.map(b => b.category))];
       const filtered = state.books.filter(b => {
         const matchCat = selectedCategory === 'All' || b.category === selectedCategory;
-        const matchQ = !searchQuery || b.title.toLowerCase().includes(searchQuery.toLowerCase()) || b.lang.toLowerCase().includes(searchQuery.toLowerCase());
+        const q = searchQuery.toLowerCase();
+        const matchQ = !q || String(b.title).toLowerCase().includes(q) || String(b.lang).toLowerCase().includes(q);
         return matchCat && matchQ;
       });
 
       container.innerHTML = `
-        <input id="searchInput" value="${escapeAttr(searchQuery)}" placeholder="Search English or Urdu e-books..." class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-purple-700" />
+        <input id="searchInput" value="${esc(searchQuery)}" placeholder="Search English or Urdu e-books..." class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-purple-700" />
         <div class="flex gap-2 overflow-x-auto no-scrollbar pb-1">
-          ${categories.map(c => `<button data-cat="${escapeAttr(c)}" class="cat-btn px-3 py-1 rounded-full text-xs font-semibold whitespace-nowrap ${c === selectedCategory ? 'bg-purple-900 text-amber-300' : 'bg-white border border-slate-200 text-slate-700'}">${escapeAttr(c)}</button>`).join('')}
+          ${categories.map(c => `<button data-cat="${esc(c)}" type="button" class="cat-btn px-3 py-1 rounded-full text-xs font-semibold whitespace-nowrap ${c === selectedCategory ? 'bg-purple-900 text-amber-300' : 'bg-white border border-slate-200 text-slate-700'}">${esc(c)}</button>`).join('')}
         </div>
         <div class="space-y-3">
           ${filtered.map(b => {
@@ -208,18 +217,18 @@
                 <div class="flex items-start justify-between gap-2">
                   <div>
                     <div class="flex items-center gap-1.5 flex-wrap">
-                      <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-purple-50 text-purple-900">${escapeAttr(b.lang)} • ${escapeAttr(b.category)}</span>
+                      <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-purple-50 text-purple-900">${esc(b.lang)} • ${esc(b.category)}</span>
                       ${hasPdf ? '<span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200">PDF Ready</span>' : ''}
                     </div>
-                    <h2 class="text-sm font-bold text-slate-900 mt-1.5 ${b.lang === 'Urdu' ? 'font-urdu text-base' : ''}">${escapeAttr(b.title)}</h2>
+                    <h2 class="text-sm font-bold text-slate-900 mt-1.5 ${b.lang === 'Urdu' ? 'font-urdu text-base' : ''}">${esc(b.title)}</h2>
                   </div>
-                  <span class="text-sm font-extrabold text-amber-600">${b.pricePi} π</span>
+                  <span class="text-sm font-extrabold text-amber-600">${esc(b.pricePi)} π</span>
                 </div>
-                <p class="text-xs text-slate-600 mt-2">${escapeAttr(b.excerpt)}</p>
+                <p class="text-xs text-slate-600 mt-2">${esc(b.excerpt)}</p>
                 <div class="mt-3 flex gap-2">
                   ${owned
-                    ? `<button data-read="${b.id}" class="read-btn flex-1 rounded-xl bg-purple-900 text-white py-2 text-xs font-bold">Open in Reader</button>`
-                    : `<button data-add="${b.id}" class="add-btn flex-1 rounded-xl bg-amber-400 text-purple-950 py-2 text-xs font-bold">Add to Cart</button>`
+                    ? `<button data-read="${esc(b.id)}" type="button" class="read-btn flex-1 rounded-xl bg-purple-900 text-white py-2 text-xs font-bold">Open in Reader</button>`
+                    : `<button data-add="${esc(b.id)}" type="button" class="add-btn flex-1 rounded-xl bg-amber-400 text-purple-950 py-2 text-xs font-bold">Add to Cart</button>`
                   }
                 </div>
               </div>
@@ -247,16 +256,16 @@
         ${items.length === 0 ? '<p class="text-sm text-slate-500">Cart is empty.</p>' : items.map(b => `
           <div class="flex items-center justify-between rounded-xl bg-white border border-slate-200 p-3">
             <div>
-              <p class="text-sm font-bold">${escapeAttr(b.title)}</p>
-              <p class="text-xs text-amber-600 font-semibold">${b.pricePi} π</p>
+              <p class="text-sm font-bold">${esc(b.title)}</p>
+              <p class="text-xs text-amber-600 font-semibold">${esc(b.pricePi)} π</p>
             </div>
-            <button data-rm="${b.id}" class="rm-btn text-xs font-bold text-rose-600">Remove</button>
+            <button data-rm="${esc(b.id)}" type="button" class="rm-btn text-xs font-bold text-rose-600">Remove</button>
           </div>
         `).join('')}
         ${items.length > 0 ? `
           <div class="rounded-2xl bg-purple-950 text-white p-4 space-y-3">
             <div class="flex justify-between text-sm font-bold"><span>Total</span><span class="text-amber-400">${total.toFixed(2)} π</span></div>
-            <button id="checkoutBtn" class="w-full rounded-xl bg-amber-400 text-purple-950 py-2.5 text-xs font-extrabold">Unlock to Library (Demo / Pi Ready)</button>
+            <button id="checkoutBtn" type="button" class="w-full rounded-xl bg-amber-400 text-purple-950 py-2.5 text-xs font-extrabold">Unlock to Library (Demo / Pi Ready)</button>
           </div>
         ` : ''}
       `;
@@ -280,17 +289,17 @@
       container.innerHTML = `
         <h2 class="text-base font-extrabold text-purple-950">My Library</h2>
         <div class="flex gap-2 overflow-x-auto no-scrollbar">
-          ${owned.map(b => `<button data-open="${b.id}" class="open-btn px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap ${activeBook && activeBook.id === b.id ? 'bg-purple-900 text-amber-300' : 'bg-white border border-slate-200'}">${escapeAttr(b.title)}</button>`).join('')}
+          ${owned.map(b => `<button data-open="${esc(b.id)}" type="button" class="open-btn px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap ${activeBook && activeBook.id === b.id ? 'bg-purple-900 text-amber-300' : 'bg-white border border-slate-200'}">${esc(b.title)}</button>`).join('')}
         </div>
         ${activeBook ? `
           <article class="rounded-2xl bg-white border border-slate-200 p-4 space-y-3">
-            <p class="text-xs font-bold text-purple-800">Reader • ${escapeAttr(activeBook.lang)}</p>
-            <h3 class="text-base font-extrabold">${escapeAttr(activeBook.title)}</h3>
-            <p class="text-sm leading-relaxed text-slate-700 ${activeBook.lang === 'Urdu' ? 'font-urdu text-lg leading-loose' : ''}">${escapeAttr(activeBook.excerpt)}</p>
+            <p class="text-xs font-bold text-purple-800">Reader • ${esc(activeBook.lang)}</p>
+            <h3 class="text-base font-extrabold">${esc(activeBook.title)}</h3>
+            <p class="text-sm leading-relaxed text-slate-700 ${activeBook.lang === 'Urdu' ? 'font-urdu text-lg leading-loose' : ''}">${esc(activeBook.excerpt)}</p>
             ${safePdf ? `
               <div class="space-y-2 pt-2 border-t border-slate-100">
                 <a href="${safePdf}" target="_blank" rel="noopener noreferrer" class="block w-full text-center rounded-xl bg-amber-400 text-purple-950 py-2 text-xs font-extrabold">Open / Download PDF</a>
-                <iframe src="${safePdf}" class="w-full h-96 rounded-xl border border-slate-200 bg-slate-100" title="${escapeAttr(activeBook.title)} PDF"></iframe>
+                <iframe src="${safePdf}" class="w-full h-96 rounded-xl border border-slate-200 bg-slate-100" title="${esc(activeBook.title)} PDF"></iframe>
               </div>
             ` : '<p class="text-xs text-slate-400">No PDF link attached to this book yet.</p>'}
           </article>
@@ -307,17 +316,17 @@
       container.innerHTML = `
         <h2 class="text-base font-extrabold text-purple-950">${bookToEdit ? 'Admin — Edit E-Book' : 'Admin — Add E-Book'}</h2>
         <form id="addBookForm" class="rounded-2xl bg-white border border-slate-200 p-4 space-y-3">
-          <input name="title" required value="${escapeAttr(bookToEdit ? bookToEdit.title : '')}" placeholder="Book Title" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+          <input name="title" required value="${esc(bookToEdit ? bookToEdit.title : '')}" placeholder="Book Title" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
           <div class="grid grid-cols-2 gap-2">
             <select name="lang" class="rounded-xl border border-slate-300 px-3 py-2 text-sm">
               <option value="English" ${bookToEdit && bookToEdit.lang === 'English' ? 'selected' : ''}>English</option>
               <option value="Urdu" ${bookToEdit && bookToEdit.lang === 'Urdu' ? 'selected' : ''}>Urdu</option>
             </select>
-            <input name="category" required value="${escapeAttr(bookToEdit ? bookToEdit.category : 'General')}" placeholder="Category" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+            <input name="category" required value="${esc(bookToEdit ? bookToEdit.category : 'General')}" placeholder="Category" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
           </div>
-          <input name="pricePi" type="number" step="0.1" min="0" required value="${bookToEdit ? bookToEdit.pricePi : '2.0'}" placeholder="Price in Pi" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
-          <input name="pdfUrl" type="url" value="${escapeAttr(bookToEdit ? (bookToEdit.pdfUrl || '') : '')}" placeholder="https://... PDF Link (optional)" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
-          <textarea name="excerpt" required rows="3" placeholder="Short description or chapter preview..." class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">${escapeAttr(bookToEdit ? bookToEdit.excerpt : '')}</textarea>
+          <input name="pricePi" type="number" step="0.1" min="0" required value="${esc(bookToEdit ? bookToEdit.pricePi : '2.0')}" placeholder="Price in Pi" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+          <input name="pdfUrl" type="url" value="${esc(bookToEdit ? (bookToEdit.pdfUrl || '') : '')}" placeholder="https://... PDF Link (optional)" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+          <textarea name="excerpt" required rows="3" placeholder="Short description or chapter preview..." class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">${esc(bookToEdit ? bookToEdit.excerpt : '')}</textarea>
           <div class="flex gap-2">
             <button type="submit" class="flex-1 rounded-xl bg-purple-900 text-amber-300 py-2.5 text-xs font-extrabold">
               ${bookToEdit ? 'Save Changes' : 'Publish to Catalog'}
@@ -331,12 +340,12 @@
           ${state.books.map(b => `
             <div class="flex items-center justify-between gap-2 py-2 border-b border-slate-100 last:border-0">
               <div class="text-xs min-w-0">
-                <p class="font-bold text-slate-900 truncate">${escapeAttr(b.title)}</p>
-                <p class="text-slate-500">${escapeAttr(b.lang)} • ${escapeAttr(b.category)} • ${b.pricePi} π</p>
+                <p class="font-bold text-slate-900 truncate">${esc(b.title)}</p>
+                <p class="text-slate-500">${esc(b.lang)} • ${esc(b.category)} • ${esc(b.pricePi)} π</p>
               </div>
               <div class="flex gap-1.5 shrink-0">
-                <button data-edit="${b.id}" class="edit-btn px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 text-xs font-bold">Edit</button>
-                <button data-del="${b.id}" class="del-btn px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 text-xs font-bold">Delete</button>
+                <button data-edit="${esc(b.id)}" type="button" class="edit-btn px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 text-xs font-bold">Edit</button>
+                <button data-del="${esc(b.id)}" type="button" class="del-btn px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 text-xs font-bold">Delete</button>
               </div>
             </div>
           `).join('')}
@@ -347,22 +356,4 @@
       if (cancelBtn) {
         cancelBtn.onclick = () => {
           editingBookId = null;
-          render();
-        };
-      }
-
-      document.getElementById('addBookForm').onsubmit = e => {
-        e.preventDefault();
-        const fd = new FormData(e.target);
-        const payload = {
-          title: fd.get('title'),
-          lang: fd.get('lang'),
-          category: fd.get('category'),
-          pricePi: Number(fd.get('pricePi')),
-          pdfUrl: sanitizeUrl(fd.get('pdfUrl')),
-          excerpt: fd.get('excerpt'),
-        };
-
-        if (bookToEdit) {
-          state.books = state.books.map(b => b.id === bookToEdit.id ? { ...b, ...payload } : b);
-          editingBoo
+          rend
