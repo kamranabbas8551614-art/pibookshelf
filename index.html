@@ -181,17 +181,23 @@
     }
 
     function render() {
-      document.getElementById('cartCount').textContent = state.cart.length;
-      document.querySelectorAll('.nav-btn').forEach(btn => {
-        const isActive = btn.dataset.tab === activeTab;
-        btn.className = 'nav-btn py-2.5 text-xs font-semibold flex flex-col items-center gap-0.5 ' + (isActive ? 'text-purple-900 bg-purple-50' : 'text-slate-500');
-      });
-
       const container = document.getElementById('viewContainer');
-      if (activeTab === 'catalog') renderCatalog(container);
-      if (activeTab === 'cart') renderCart(container);
-      if (activeTab === 'library') renderLibrary(container);
-      if (activeTab === 'admin') renderAdmin(container);
+      try {
+        document.getElementById('cartCount').textContent = state.cart.length;
+        document.querySelectorAll('.nav-btn').forEach(btn => {
+          const isActive = btn.dataset.tab === activeTab;
+          btn.className = 'nav-btn py-2.5 text-xs font-semibold flex flex-col items-center gap-0.5 ' + (isActive ? 'text-purple-900 bg-purple-50' : 'text-slate-500');
+        });
+
+        if (activeTab === 'catalog') renderCatalog(container);
+        if (activeTab === 'cart') renderCart(container);
+        if (activeTab === 'library') renderLibrary(container);
+        if (activeTab === 'admin') renderAdmin(container);
+      } catch (err) {
+        if (container) {
+          container.innerHTML = '<div class="rounded-xl bg-rose-50 border border-rose-300 p-3 text-xs text-rose-900 font-mono">Render Error: ' + esc(err && err.message ? err.message : err) + '</div>';
+        }
+      }
     }
 
     function renderCatalog(container) {
@@ -345,15 +351,4 @@
               </div>
               <div class="flex gap-1.5 shrink-0">
                 <button data-edit="${esc(b.id)}" type="button" class="edit-btn px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 text-xs font-bold">Edit</button>
-                <button data-del="${esc(b.id)}" type="button" class="del-btn px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 text-xs font-bold">Delete</button>
-              </div>
-            </div>
-          `).join('')}
-        </div>
-      `;
-
-      const cancelBtn = document.getElementById('cancelEditBtn');
-      if (cancelBtn) {
-        cancelBtn.onclick = () => {
-          editingBookId = null;
-          rend
+                <button data-del="${esc(b.id)}" type="button" class="del-btn px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 border border-rose-20
