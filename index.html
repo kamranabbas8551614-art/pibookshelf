@@ -7,16 +7,17 @@
   <script src="https://sdk.minepi.com/pi-sdk.js"></script>
   <style>
     body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:#f8fafc; color:#0f172a; padding-bottom:72px; }
-    header { position:sticky; top:0; background:linear-gradient(90deg,#3b0764,#6d28d9); color:#fff; padding:12px 16px; display:flex; justify-content:space-between; align-items:center; }
+    header { position:sticky; top:0; background:linear-gradient(90deg,#3b0764,#6d28d9); color:#fff; padding:12px 16px; display:flex; justify-content:space-between; align-items:center; z-index:10; }
     .btn { background:#fbbf24; color:#2e1065; border:0; border-radius:10px; padding:8px 12px; font-weight:700; cursor:pointer; }
     .btn-sm { padding:5px 9px; font-size:12px; border-radius:8px; }
     .card { background:#fff; border:1px solid #e2e8f0; border-radius:14px; padding:14px; margin:12px 16px; }
     .row { display:flex; justify-content:space-between; gap:8px; align-items:center; padding:8px 0; border-bottom:1px solid #f1f5f9; }
     input, select, textarea { width:100%; box-sizing:border-box; border:1px solid #cbd5e1; border-radius:10px; padding:9px 10px; margin-top:6px; font-size:14px; }
-    nav { position:fixed; bottom:0; left:0; right:0; background:#fff; border-top:1px solid #e2e8f0; display:grid; grid-template-columns:repeat(4,1fr); }
+    nav { position:fixed; bottom:0; left:0; right:0; background:#fff; border-top:1px solid #e2e8f0; display:grid; grid-template-columns:repeat(4,1fr); z-index:10; }
     nav button { border:0; background:none; padding:12px 6px; font-weight:700; color:#64748b; }
     nav button.active { color:#4c1d95; background:#f5f3ff; }
     #err { display:none; margin:12px 16px; padding:10px; border-radius:10px; background:#fef2f2; color:#991b1b; border:1px solid #fecaca; font-size:12px; white-space:pre-wrap; }
+    #status { display:none; margin:12px 16px; padding:10px; border-radius:10px; background:#f0fdf4; color:#166534; border:1px solid #bbf7d0; font-size:12px; white-space:pre-wrap; }
   </style>
 </head>
 <body>
@@ -29,6 +30,7 @@
   </header>
 
   <div id="err"></div>
+  <div id="status"></div>
   <main id="view"></main>
 
   <nav>
@@ -41,18 +43,64 @@
   <script>
     const KEY = 'pibookshelf_v3';
     const PDF_DEFAULT = 'https://kamranabbas8551614-art.github.io/pibookshelf/The_Mind_Reset_2030.pdf';
+    const PI_PAY_APPROVE_URL = 'https://pibookshelf-pay1.kamranabbas8551614.workers.dev/approve';
+    const PI_PAY_COMPLETE_URL = 'https://pibookshelf-pay1.kamranabbas8551614.workers.dev/complete';
+
     const DEFAULTS = [
       { id:'b1', title:'The Mind Reset 2030', lang:'English', category:'Self-Help', pricePi:1.5, pdfUrl:PDF_DEFAULT, excerpt:'Practical guide to resetting focus, habits, and mental clarity.' },
       { id:'b2', title:'Urdu Adab Classics', lang:'Urdu', category:'Literature', pricePi:2.5, pdfUrl:'', excerpt:'Selected essays and poetry.' }
     ];
     let state = JSON.parse(localStorage.getItem(KEY) || 'null') || { books:DEFAULTS, cart:[], owned:['b1'] };
-    let tab = 'catalog', editId = null, readId = 'b1';
+    let tab = 'catalog', editId = null, readId = 'b1', piAuthed = false, paying = false;
 
-    function showErr(m){ const e=document.getElementById('err'); e.style.display='block'; e.textContent=m; }
+    function showErr(m){
+      document.getElementById('status').style.display = 'none';
+      const e = document.getElementById('err');
+      e.style.display = 'block';
+      e.textContent = m;
+    }
+    function showStatus(m){
+      document.getElementById('err').style.display = 'none';
+      const s = document.getElementById('status');
+      s.style.display = 'block';
+      s.textContent = m;
+    }
     window.onerror = (m,u,l) => showErr(m + ' @ ' + l);
 
     function save(){ localStorage.setItem(KEY, JSON.stringify(state)); }
     function safeUrl(u){ try{ const p=new URL((u||'').trim()); return p.protocol==='https:'?p.href:''; }catch(_){ return ''; } }
+
+    function initPi(){
+      if (!window.Pi) return false;
+      window.Pi.init({ version:'2.0', sandbox:false });
+      return true;
+    }
+
+    async function onIncompletePaymentFound(payment){
+      try {
+        const paymentId = payment?.identifier;
+        const txid = payment?.transaction?.txid;
+        if (!paymentId) return;
+        if (txid) {
+          await fetch(PI_PAY_COMPLETE_URL, {
+            method:'POST',
+            headers:{ 'Content-Type':'application/json' },
+            body:JSON.stringify({ paymentId, txid })
+          });
+          showStatus('Recovered incomplete payment: ' + paymentId);
+        }
+      } catch(e){
+        showErr('Incomplete payment recovery failed: ' + (e.message || e));
+      }
+    }
+
+    async function signInPi(){
+      if (!initPi()) { showErr('Open inside Pi Browser'); return false; }
+      const r = await window.Pi.authenticate(['username','payments'], onIncompletePaymentFound);
+      piAuthed = true;
+      document.getElementById('authSub').textContent = '@' + (r.user?.username || 'PiUser');
+      return true;
+    }
 
     function render(){
       document.getElementById('cCount').textContent = state.cart.length;
@@ -70,7 +118,11 @@
           </div>`).join('');
       } else if (tab === 'cart') {
         const items = state.books.filter(b => state.cart.includes(b.id));
-        v.innerHTML = `<div class="card"><h3>Cart</h3>${items.length ? items.map(b=>`<div class="row"><span>${b.title}</span><button class="btn btn-sm" onclick="rmCart('${b.id}')">Remove</button></div>`).join('') + `<br><button class="btn" onclick="checkout()">Unlock to Library</button>` : '<p>Cart is empty.</p>'}</div>`;
+        const total = Number(items.reduce((sum, b) => sum + Number(b.pricePi || 0), 0).toFixed(4));
+        v.innerHTML = `<div class="card"><h3>Cart</h3>${items.length
+          ? items.map(b=>`<div class="row"><span>${b.title} (${b.pricePi} π)</span><button class="btn btn-sm" onclick="rmCart('${b.id}')">Remove</button></div>`).join('') +
+            `<div class="row"><b>Total</b><b>${total} π</b></div><br><button id="payBtn" class="btn" onclick="checkout()" ${paying?'disabled':''}>${paying?'Processing Pi Payment...':'Pay with Pi ('+total+' π)'}</button>`
+          : '<p>Cart is empty.</p>'}</div>`;
       } else if (tab === 'library') {
         const b = state.books.find(x => x.id === readId) || state.books[0];
         const pdf = b ? safeUrl(b.pdfUrl) : '';
@@ -101,7 +153,6 @@
 
     window.addCart = id => { if(!state.cart.includes(id)) state.cart.push(id); save(); render(); };
     window.rmCart = id => { state.cart = state.cart.filter(x=>x!==id); save(); render(); };
-    window.checkout = () => { state.owned = [...new Set([...state.owned,...state.cart])]; readId = state.cart[0]||readId; state.cart=[]; save(); tab='library'; render(); };
     window.openBook = id => { if(!state.owned.includes(id)) state.owned.push(id); readId=id; save(); tab='library'; render(); };
     window.startEdit = id => { editId=id; tab='admin'; render(); };
     window.delBook = id => { state.books=state.books.filter(x=>x.id!==id); state.cart=state.cart.filter(x=>x!==id); state.owned=state.owned.filter(x=>x!==id); if(editId===id)editId=null; save(); render(); };
@@ -114,14 +165,75 @@
       save(); tab='catalog'; render();
     };
 
+    window.checkout = async () => {
+      if (paying) return;
+      const items = state.books.filter(b => state.cart.includes(b.id));
+      if (!items.length) return;
+      const amount = Number(items.reduce((sum, b) => sum + Number(b.pricePi || 0), 0).toFixed(4));
+      if (!initPi()) { showErr('Open inside Pi Browser to pay with Pi'); return; }
+
+      paying = true;
+      render();
+      try {
+        if (!piAuthed) await signInPi();
+        const memo = 'PiBookShelf: ' + items.map(b => b.title).join(', ').slice(0, 100);
+        const metadata = { bookIds: items.map(b => b.id), app: 'pibookshelf' };
+
+        await new Promise((resolve, reject) => {
+          window.Pi.createPayment(
+            { amount, memo, metadata },
+            {
+              onReadyForServerApproval: async (paymentId) => {
+                try {
+                  const res = await fetch(PI_PAY_APPROVE_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ paymentId })
+                  });
+                  const text = await res.text();
+                  if (!res.ok) throw new Error('Approve failed (' + res.status + '): ' + text);
+                  showStatus('Payment approved: ' + paymentId);
+                } catch (err) {
+                  reject(err);
+                }
+              },
+              onReadyForServerCompletion: async (paymentId, txid) => {
+                try {
+                  const res = await fetch(PI_PAY_COMPLETE_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ paymentId, txid })
+                  });
+                  const text = await res.text();
+                  if (!res.ok) throw new Error('Complete failed (' + res.status + '): ' + text);
+                  state.owned = [...new Set([...state.owned, ...items.map(b => b.id)])];
+                  readId = items[0].id;
+                  state.cart = [];
+                  save();
+                  tab = 'library';
+                  showStatus('Payment completed! Books unlocked in Library.');
+                  resolve();
+                } catch (err) {
+                  reject(err);
+                }
+              },
+              onCancel: () => reject(new Error('Payment cancelled')),
+              onError: (err) => reject(err || new Error('Pi payment error'))
+            }
+          );
+        });
+      } catch (e) {
+        showErr(e.message || 'Payment failed');
+      } finally {
+        paying = false;
+        render();
+      }
+    };
+
     document.querySelectorAll('.tab').forEach(b => b.onclick = () => { tab=b.dataset.tab; render(); });
     document.getElementById('authBtn').onclick = async () => {
-      try {
-        if (!window.Pi) return showErr('Open inside Pi Browser');
-        window.Pi.init({ version:'2.0', sandbox:false });
-        const r = await window.Pi.authenticate(['username','payments'], p=>p);
-        document.getElementById('authSub').textContent = '@' + (r.user?.username || 'PiUser');
-      } catch(e){ showErr(e.message || 'Pi auth failed'); }
+      try { await signInPi(); showStatus('Signed in with Pi.'); }
+      catch (e) { showErr(e.message || 'Pi auth failed'); }
     };
     render();
   </script>
